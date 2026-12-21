@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Soi Symphony</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8D%9C%3C/text%3E%3C/svg%3E">
+<link href="vendor/fonts/fonts.css" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body class="title">
+<canvas id="c" tabindex="-1" aria-label="A street food cart at night with a mortar, a wok and a bell"></canvas>
+
+<div id="hud">
+  <div id="ticket"><small id="num"></small><strong id="dish"></strong><span id="tip"></span><i><b id="bar"></b></i></div>
+  <div id="points"><strong id="score">0</strong><span id="combo"></span></div>
+  <button id="pauseBtn" aria-label="Pause"><i></i><i></i></button>
+</div>
+<div id="says" aria-hidden="true"></div>
+<div id="banner" role="status"><strong id="bannerA"></strong><span id="bannerB"></span></div>
+<button id="skip">Skip practice</button>
+<button id="fixToast" class="fix" hidden></button>
+<div id="count" role="status"></div>
+<div id="keys" aria-hidden="true"><div class="key"><kbd>&larr;</kbd>Pound</div><div class="key"><kbd>&darr;</kbd><span id="wokKey">Toss</span></div><div class="key"><kbd>&rarr;</kbd>Ring</div></div>
+
+<main id="titleScreen" class="screen">
+  <h1>Soi Symphony</h1>
+  <p>One cart on an empty street. Cook on the beat. Every dish you serve wins a neighbour, and every neighbour brings a sound.</p>
+  <button id="go" class="cta">Open the cart</button>
+  <fieldset class="level"><legend class="sr">Difficulty</legend><label><input type="radio" name="l1" value="easy"><span>Easy</span></label><label><input type="radio" name="l1" value="normal"><span>Normal</span></label></fieldset>
+  <p class="how"><span class="onkeys">Press <kbd>&larr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd> as the food lands.</span><span class="ontouch">Tap left, middle or right as the food lands.</span></p>
+  <button id="practice" class="plain">Practice the moves</button>
+</main>
+
+<section id="readyScreen" class="screen">
+  <h2>You can cook!</h2>
+  <p>Easy has fewer notes and kinder timing. Normal is the full song.</p>
+  <fieldset class="level"><legend class="sr">Difficulty</legend><label><input type="radio" name="l2" value="easy"><span>Easy</span></label><label><input type="radio" name="l2" value="normal"><span>Normal</span></label></fieldset>
+  <button class="fix" hidden></button><p class="fixed" role="status"></p>
+  <button id="readyGo" class="cta">Open the cart</button>
+</section>
+
+<section id="pauseScreen" class="screen">
+  <h2>Paused</h2>
+  <button id="resume" class="cta">Keep cooking</button>
+  <button id="restart" class="plain">Start over</button>
+  <ul class="moves"><li><kbd class="onkeys">&larr;</kbd><b class="ontouch">Left</b>Pound the mortar</li><li><kbd class="onkeys">&darr;</kbd><b class="ontouch">Middle</b>Toss the wok. Hold for long noodles</li><li><kbd class="onkeys">&rarr;</kbd><b class="ontouch">Right</b>Ring the bell to serve</li></ul>
+  <p class="how">Drop too much food and a neighbour walks off. A clean streak brings them back.</p>
+  <button class="fix" hidden></button><p class="fixed" role="status"></p>
+  <label>Timing <output id="offVal"></output><input id="off" type="range" min="-300" max="300" step="5"></label>
+  <p class="how">Hits feel late on wireless headphones? Move this to the right.</p>
+</section>
+
+<section id="overScreen" class="screen">
+  <h2 id="endTitle"></h2>
+  <p id="endScore"></p><p id="endBest"></p>
+  <dl><div><dt>Accuracy</dt><dd id="endAcc"></dd></div><div><dt>Best combo</dt><dd id="endCombo"></dd></div><div><dt>Neighbours playing</dt><dd id="endCrowd"></dd></div></dl>
+  <ul id="endList"></ul>
+  <button class="fix" hidden></button><p class="fixed" role="status"></p>
+  <fieldset class="level"><legend class="sr">Difficulty</legend><label><input type="radio" name="l3" value="easy"><span>Easy</span></label><label><input type="radio" name="l3" value="normal"><span>Normal</span></label></fieldset>
+  <button id="again" class="cta">Cook again</button>
+  <div class="links"><button id="photo" class="plain" aria-live="polite">Save a photo</button><button id="practice2" class="plain">Practice the moves</button></div>
+</section>
+<script type="module" src="game.js"></script>
+</body>
+</html>
