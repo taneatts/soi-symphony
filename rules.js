@@ -3,7 +3,7 @@ import { ORDERS, LEAD_IN, BAR } from './song.js';
 
 // How kind the game is. Timing in seconds; patience = strikes before a neighbour walks off; winBack = clean hits in a row that bring one back.
 export const LEVELS = {
-  normal: { perfect: .055, good: .125, patience: 5, winBack: 10, stray: .25 },
+  normal: { perfect: .055, good: .125, patience: 7, winBack: 8, stray: .25 },
   easy: { perfect: .08, good: .17, patience: 9, winBack: 6, stray: .12 },
   practice: { perfect: .08, good: .25, patience: Infinity, winBack: Infinity, stray: 0 }
 };

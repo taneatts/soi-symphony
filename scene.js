@@ -15,6 +15,7 @@ export const LANE_COLORS = ['#ff7a3d', '#ffc83d', '#4fe0c0'];
 const X = [-2.05, 0, 2.05], TOP = 1.0, FLIGHT = BEAT * 2.5;
 const SEAT = [[-3.85, 0, -1.6], [-1.03, 0, -1.6], [1.03, 0, -2], [3.85, 0, -1.6], [0, 4.1, -.72]], PLATE = [1.03, TOP, .82]; // where neighbours stand, where the dish is put together
 const MOUTH = [1.72, 1.56, 1.5];
+const LOOK = new THREE.Vector3();
 const CART_AT = [.32, -.3, .05]; // where the Hyper3D cart body stands: its worktop meets TOP
 const AIM = [[1.74, .62], [1.66, .86], [1.42, .56]]; // height and radius of each station's rim, where the timing rings sit         // height where things land
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .75, ...o });
@@ -347,6 +348,7 @@ export class Scene {
     SEAT[3][0] = Math.max(2.6, Math.min(4.35, Math.tan(this.cam.fov * Math.PI / 360) * a * (d + 1.8) - .8)); SEAT[0][0] = -SEAT[3][0]; // the outer neighbours stay fully in view
     this.lift = this.portrait ? [.8, .8, .8, .8, 0] : [0, .42, .42, 0, 0]; // those behind the mortar, wok or bell stand higher (the counter covers their feet)
     this.base = new THREE.Vector3(0, 3.7 + (d - 6.4) * .12, .2 + d); this.look = new THREE.Vector3(0, this.portrait ? 3.5 : 2.25 + Math.max(0, d - 6.4) * .12, -1.2);
+    this.partyMove = this.portrait ? new THREE.Vector3(0, 2.8, -1.8) : new THREE.Vector3(0, 2.4, 1.2); this.partyLook = this.portrait ? new THREE.Vector3(0, 1, -4) : new THREE.Vector3(0, 1.1, -3.8); // where the party camera moves to (update)
     this.s.fog.near = d + 5; this.s.fog.far = d + 25; this.cam.updateProjectionMatrix();
   }
   // when frames keep arriving late: first redraw shadows half as often, then step the resolution down
@@ -408,7 +410,9 @@ s.base.material.opacity = .5 + s.hit * .5; s.base.scale.setScalar(1 + s.hit * .1
     for (const g of this.signs || []) { const u = g.userData, on = warm * this.signs.length > u.order + .5 ? 1 : 0; u.k = Math.max(0, Math.min(1, u.k + (on - u.k > 0 ? dt * 2 : -dt * 3))); g.visible = u.k > 0; if (!g.visible) continue; const flick = u.k < 1 && Math.sin(T * 47 + u.order * 3) > .2 ? .25 : 1; g.material.opacity = u.k * flick * (still ? 1 : .8 + (u.order % 2 === Math.floor(beat) % 2 ? pulse * .2 : 0)) * (1 - this.rain * .2); } this.dark.count = this.panes - this.lit.count;
     this.hemi.intensity = 1.6 + warm * 1.1 - this.rain * .5; this.key.intensity = 80 + pulse * 14;
     this.kickAmt = Math.max(0, this.kickAmt - dt * 7); const sway = still ? 0 : 1;
-    this.cam.position.copy(this.base); this.cam.position.x += Math.sin(T * .35) * .16 * sway; this.cam.position.y += -this.kickAmt * .035 * sway; this.cam.lookAt(this.look);
+    // at the street party the camera rises and steps back over the cart, so the whole dancing soi shows instead of a row of heads behind the band
+    this.partyK = st.party && !still ? Math.min(1, (this.partyK || 0) + dt / 2.6) : 0; const pk = this.partyK * this.partyK * (3 - 2 * this.partyK);
+    this.cam.position.copy(this.base).addScaledVector(this.partyMove, pk); this.cam.position.x += Math.sin(T * .35) * .16 * sway; this.cam.position.y += -this.kickAmt * .035 * sway; this.cam.lookAt(LOOK.lerpVectors(this.look, this.partyLook, pk));
     if (T - this.shade > this.shadeGap) { this.shade = T; this.key.shadow.needsUpdate = true; }
     this.r.render(this.s, this.cam);
   }
