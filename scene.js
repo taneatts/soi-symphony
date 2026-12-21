@@ -229,7 +229,7 @@ export class Scene {
   dress(name, m, slot) {
     const who = this.people.filter((_, i) => CROWD[typeAt(i)] === name), o = crowdMesh(m, slot, who.length);
     who.forEach((g, k) => { g.clear(); this.s.remove(g); g.userData.shirt.toArray(o.userData.tint.array, k * 3); }); (this.troupe ??= []).push({ o, who }); this.s.add(o); this.placeCrowd();
-    recordDance(m, (m.userData.clips || []).find(c => c.name.endsWith(slot.dance))).then(d => { if (!d) return; const u = o.userData.u; u.uVat.value = d.tex; this.r.initTexture(d.tex); u.uVatSize.value.copy(d.size); o.userData.loop = d.length; }); // for the street party at the end
+    (this.dances ??= []).push(recordDance(m, (m.userData.clips || []).find(c => c.name.endsWith(slot.dance))).then(d => { if (!d) return; const u = o.userData.u; u.uVat.value = d.tex; this.r.initTexture(d.tex); u.uVatSize.value.copy(d.size); o.userData.loop = d.length; })); // for the street party at the end
   }
   placeCrowd() {
     for (const { o, who } of this.troupe || []) {
@@ -242,7 +242,7 @@ export class Scene {
   // swap a finished model in for its simple shape
   async loadModels() {
     const swap = (g, m, keep) => { for (const c of [...g.children]) if (c !== keep) g.remove(c); g.add(m); };
-    this.loaded = await loadModels(this.r, this.cam, this.s, (name, m, slot, all) => {
+    try { this.loaded = await loadModels(this.r, this.cam, this.s, (name, m, slot, all) => {
       if (CROWD.includes(name)) return this.dress(name, m, slot);
       const who = ['iceman', 'auntie', 'rider', 'grandpa', 'dog'].indexOf(name);
       if (name === 'mortar') swap(this.st[0].g, m, this.pestle);
@@ -256,7 +256,9 @@ export class Scene {
       else if (name in STALL) { const [x, y, z, ry] = STALL_AT[name]; m.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = false; }); m.position.set(x, y, z); m.rotation.y = ry; m.visible = false; m.userData = { who: STALL[name], k: 0, x, y, ry }; (this.stalls ??= []).push(m); this.s.add(m); }
       else if (name.startsWith('food')) { const key = +name[4]; (this.foodModel ??= [])[key] = m; for (const g of this.foods) if (g.kind === key) { for (const c of g.children.filter(c => !c.isSprite)) { g.remove(c); c.geometry?.dispose(); } g.add(m.clone()); } } // the shape-built food gives way to the model
       else if (name.startsWith('dish')) { const g = this.dishes[+name[4]]; m.visible = false; m.userData.k = 0; g.userData.final = m; g.add(m); }
-    });
+    }, (k, n) => this.onStep?.(k, n));
+    this.onStep?.(-1); await Promise.all(this.dances || []); } catch (e) { console.warn('models', e); }
+    this.ready = true; // every model in and every dance recorded: the cover can lift (game.js)
   }
 
   // Hyper3D pieces of the street. Each kind is one draw however many copies stand around.

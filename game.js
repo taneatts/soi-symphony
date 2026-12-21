@@ -22,7 +22,7 @@ function reset(fresh) {
   scene.clear(); for (const id of ['ticket', 'banner', 'fixToast']) $(id).classList.remove('in'); clearTimeout(bt); $('count').textContent = ''; hud();
 }
 async function begin(fresh, practice) {
-  clearInterval(count); band ??= new Band(); await band.ac.resume(); reset(fresh); band.start(practice); now = -.25; mode = 'play';
+  uncover(); clearInterval(count); band ??= new Band(); await band.ac.resume(); reset(fresh); band.start(practice); now = -.25; mode = 'play';
   view('play'); $('c').focus();
 }
 function start() { lesson = null; store.set('learned', 1); return begin(new Round(buildChart(level === 'easy'), level), false); }
@@ -198,6 +198,13 @@ function resume() {
 addEventListener('blur', pause); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 addEventListener('resize', () => scene.resize());
 
+/* ---------- first visit ---------- */
+// The street stays under a cover until every model is in and its dances are recorded, then it is drawn a few times out of sight,
+// so the first thing seen is the finished soi, not stand-in shapes that jump and stutter while 57 models arrive.
+let covered = true, warm = 0; const coverT0 = performance.now();
+scene.onStep = (k, n) => { if (k < 0) { $('loadSays').textContent = 'The neighbours are learning their dances'; $('loadBar').style.transform = 'scaleX(.96)'; } else $('loadBar').style.transform = `scaleX(${.04 + .86 * k / n})`; };
+function uncover() { if (!covered) return; covered = false; const c = $('loading'); c.classList.add('gone'); setTimeout(() => c.remove(), 700); if (mode === 'title') $('go').focus(); }
+
 /* ---------- loop ---------- */
 let last = performance.now(), slow = [], work = 0;
 function tick(dt) {
@@ -216,7 +223,9 @@ function tick(dt) {
     }
   } else if (mode === 'title' || mode === 'over' || mode === 'ready' || mode === 'sync') { now += dt; if (mode === 'over' && band?.partying) band.pump(); }
   const was = mode === 'sync' ? sync?.back : mode, title = was === 'title' || was === 'ready', stopped = mode === 'pause' || mode === 'count';
+  if (covered && !scene.ready && performance.now() - coverT0 < 30000) return; // nothing to see yet: leave the time to the loading
   scene.update(now, stopped ? 0 : dt, { notes: round.notes, held: round.held, crowd: title ? 3 : round.crowd, rain: mode === 'play' && !!ORDERS[round.order]?.rain, mood: title ? .5 : round.mood, live: mode === 'play' || stopped, party: was === 'over', playing: title ? TITLE_BAND : round.playing, order: title ? -1 : round.order, cooked: round.order >= 0 && round.order < ORDERS.length ? round.points(round.order) : 0 });
+  if (covered && ++warm > 2) uncover(); // three frames drawn under the cover: shaders and pictures are on the card before anyone sees them
 }
 function wokLabel() {
   const soon = round.held[1] || round.notes.some(n => n.len && !n.state && n.t - now < BEAT * 2 && n.t > now - .1); put('wokKey', soon ? 'Hold' : 'Toss'); $('wokKey').parentElement.classList.toggle('hold', !!soon);

@@ -76,19 +76,19 @@ export function unpack(root) {
     if (g.attributes.normal) g.normalizeNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
   });
 }
-export async function loadModels(renderer, camera, scene, put) {
+export async function loadModels(renderer, camera, scene, put, step = () => {}) {
   const extra = new URLSearchParams(location.search).get('try'), names = [...new Set([...READY, ...(extra ? extra.split(',') : [])])].filter(n => SLOTS[n]);
   if (!names.length) return [];
   const pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(new RoomEnvironment(), .04).texture; pm.dispose(); // metal needs something to reflect
   const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
-  const got = await Promise.all(names.map(async n => {
+  let done = 0; const got = await Promise.all(names.map(async n => {
     try {
       const f = await L.loadAsync(`models/${n}.glb`); unpack(f.scene); const g = fit(f.scene, SLOTS[n]); g.userData.clips = f.animations;
       g.traverse(o => { if (!o.isMesh) return; if (SLOTS[n].plain) { const s = o.material; o.material = new THREE.MeshLambertMaterial({ map: s.map, color: s.color }); s.dispose(); } if (o.isSkinnedMesh) o.frustumCulled = false; o.castShadow = o.receiveShadow = true; for (const m of [o.material].flat()) { if ('envMap' in m && !SLOTS[n].plain) { m.envMap = env; m.envMapIntensity = .45; } if (SLOTS[n].tone) m.color.multiplyScalar(SLOTS[n].tone); if (SLOTS[n].glow && m.map) { m.emissive.set('#fff'); m.emissiveMap = m.map; m.emissiveIntensity = SLOTS[n].glow; } for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap]) if (t) { t.anisotropy = 4; renderer.initTexture(t); } } });
       await renderer.compileAsync(g, camera, scene); // ready before it is shown, so nothing stutters
       g.traverse(o => { if (o.isMesh) for (const mt of [].concat(o.material)) for (const k of ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (mt[k]) renderer.initTexture(mt[k]); }); // pictures too: a stall appearing mid-song cost a 50 ms frame uploading its own
-      return [n, g];
-    } catch (e) { console.warn('model not loaded, keeping the simple shape:', n, e.message); return null; }
+      step(++done, names.length); return [n, g];
+    } catch (e) { console.warn('model not loaded, keeping the simple shape:', n, e.message); step(++done, names.length); return null; }
   }));
   const ok = new Map(got.filter(Boolean)); for (const [n, g] of ok) put(n, g, SLOTS[n], ok); return [...ok.keys()];
 }
