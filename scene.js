@@ -14,7 +14,8 @@ const STREET = ['house0', 'house1', 'house2', 'pole', 'tuktuk', 'table', 'stool'
 export const LANE_COLORS = ['#ff7a3d', '#ffc83d', '#4fe0c0'];
 const X = [-2.05, 0, 2.05], TOP = 1.0, FLIGHT = BEAT * 2.5;
 const SEAT = [[-3.85, 0, -1.6], [-1.03, 0, -1.6], [1.03, 0, -2], [3.85, 0, -1.6], [0, 4.1, -.72]], PLATE = [1.03, TOP, .82]; // where neighbours stand, where the dish is put together
-const MOUTH = [1.72, 1.56, 1.5];         // height where things land
+const MOUTH = [1.72, 1.56, 1.5];
+const AIM = [[1.74, .62], [1.66, .86], [1.42, .56]]; // height and radius of each station's rim, where the timing rings sit         // height where things land
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .75, ...o });
 const mesh = (geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); return o; };
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -121,7 +122,13 @@ export class Scene {
     const brass = mat('#f2b632', { metalness: .35, roughness: .3, emissive: '#6b3f00', emissiveIntensity: .45 });
     this.bell = new THREE.Group(); this.bell.add(lathe([[.44, .06], [.48, .06], [.45, .16], [.3, .36], [.06, .45], [0, .46]], brass), mesh(new THREE.CylinderGeometry(.05, .05, .12, 10), brass, 0, .5, 0), mesh(new THREE.SphereGeometry(.07, 12, 8), brass, 0, .58, 0));
     add(2, mesh(new THREE.CylinderGeometry(.54, .58, .08, 28), mat('#3a2a22'), 0, .04, 0), this.bell);
-    this.st.forEach((st, i) => { const ring = (a, b, o) => { const r = mesh(new THREE.RingGeometry(a, b, 56), new THREE.MeshBasicMaterial({ color: LANE_COLORS[i], transparent: true, opacity: o, depthWrite: false, toneMapped: false }), X[i], TOP + .014, .12); r.rotation.x = -Math.PI / 2; this.s.add(r); return r; }; st.base = ring(.8, .84, .55); st.ring = ring(.78, .87, 0); });
+    this.st.forEach((st, i) => { const ring = (a, b, o) => { const r = mesh(new THREE.RingGeometry(a, b, 56), new THREE.MeshBasicMaterial({ color: LANE_COLORS[i], transparent: true, opacity: o, depthWrite: false, toneMapped: false }), X[i], TOP + .014, .12); r.rotation.x = -Math.PI / 2; this.s.add(r); return r; }; st.base = ring(.8, .84, .55); st.base.visible = false; }); // the rim line below does this job now; two sets of circles read as noise
+    // when to press: a thin line lying on each station's rim, and one ring per falling food that shrinks onto it at the moment to press.
+    // Flat on the rim (not facing the camera) so they read as the mortar's mouth and never cover the cooks or the food (a player found upright ones too heavy).
+    const flat = { transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }, aimGeo = new THREE.RingGeometry(.96, 1, 64), closeGeo = new THREE.RingGeometry(.95, 1, 64);
+    this.laneCol = LANE_COLORS.map(c => new THREE.Color(c));
+    this.aim = AIM.map(([y, r], i) => { const m = new THREE.Mesh(aimGeo, new THREE.MeshBasicMaterial({ color: '#fff6e0', opacity: .3, ...flat })); m.position.set(X[i], y, .05); m.rotation.x = -Math.PI / 2; m.scale.setScalar(r); m.userData.r = r; m.renderOrder = 20; this.s.add(m); return m; });
+    this.closing = Array.from({ length: 16 }, () => { const m = new THREE.Mesh(closeGeo, new THREE.MeshBasicMaterial({ ...flat })); m.rotation.x = -Math.PI / 2; m.renderOrder = 21; m.visible = false; this.s.add(m); return m; });
   }
 
   makeFood(note) {
@@ -346,10 +353,8 @@ export class Scene {
 
   update(now, dt, st) { // now = song time in seconds, st = { notes, crowd, rain, mood, live }
     const beat = now / BEAT, ph = beat - Math.floor(beat), pulse = Math.pow(1 - ph, 3), T = performance.now() / 1000;
-    const near = [9, 9, 9];
     if (st.live) for (const n of st.notes) {
       if (n.state || n.t - now > FLIGHT) continue;
-      near[n.lane] = Math.min(near[n.lane], n.t - now);
       if (!this.food.has(n)) this.food.set(n, this.makeFood(n));
     }
     for (const [n, g] of this.food) {
@@ -358,6 +363,14 @@ export class Scene {
       const k = 1 - (n.t - now) / FLIGHT; this.path(g.position, n.lane, n.t - now, u.from.x);
       g.rotation.set(n.lane === 2 ? 0 : k * u.spin, k * u.spin, 0); g.scale.setScalar(Math.min(1, k * 5) * 1.12);
     }
+    let ci = 0; const CLOSE = BEAT * 2, soon = [0, 0, 0];
+    if (st.live) for (const n of st.notes) {
+      const left = n.t - now; if (left > CLOSE || n.state || left < 0 || ci >= this.closing.length) continue;
+      const c = this.closing[ci++], k = left / CLOSE, a = this.aim[n.lane]; c.visible = true; c.position.copy(a.position);
+      c.scale.setScalar(a.userData.r * (1 + k * .9)); c.material.color.copy(this.laneCol[n.lane]); c.material.opacity = Math.min(1, (1 - k) * 2.2); soon[n.lane] = Math.max(soon[n.lane], 1 - k);
+    }
+    while (ci < this.closing.length) this.closing[ci++].visible = false;
+    this.aim.forEach((a, i) => { a.material.opacity = .4 + soon[i] * .45 + this.st[i].hit * .15; a.scale.setScalar(a.userData.r * (1 + this.st[i].hit * .12)); });
     let ti = 0; // noodles trailing behind a hold drop into the wok one by one
     if (st.live) for (const n of st.notes) if (n.len && n.state >= 0 && !n.broke && !n.done) for (let t = n.t + STEP / 2; t < n.t + n.len; t += STEP / 2) { const left = t - now; if (left < 0 || left > FLIGHT || ti >= this.tail.length) continue; const q = this.tail[ti++]; q.visible = true; this.path(q.position, 1, left, 0); q.rotation.set(t * 9, t * 5, 0); }
     while (ti < this.tail.length) this.tail[ti++].visible = false; this.tailS.flush();
@@ -365,8 +378,7 @@ export class Scene {
     this.neighbours(dt, beat, st);
     this.st.forEach((s, i) => {
       s.hit = Math.max(0, s.hit - dt * 6); s.miss = Math.max(0, s.miss - dt * 3);
-      const c = Math.max(0, Math.min(1, near[i] / (BEAT * 1.6))); // ring closes on the station as the food lands
-      s.ring.scale.setScalar(1 + c * .34); s.ring.material.opacity = near[i] < BEAT * 1.6 ? 1 - c * .85 : 0; s.base.material.opacity = .5 + s.hit * .5; s.base.scale.setScalar(1 + s.hit * .12); s.g.position.x = X[i] + Math.sin(T * 60) * .05 * s.miss; s.g.scale.set(1 + s.hit * .08, 1 - s.hit * .12, 1 + s.hit * .08);
+s.base.material.opacity = .5 + s.hit * .5; s.base.scale.setScalar(1 + s.hit * .12); s.g.position.x = X[i] + Math.sin(T * 60) * .05 * s.miss; s.g.scale.set(1 + s.hit * .08, 1 - s.hit * .12, 1 + s.hit * .08);
     });
     const [m, w, b] = this.st;
     this.pestle.position.y = .28 + (1 - m.hit) * .34; this.wok.rotation.z = Math.sin(w.hit * Math.PI) * .3; this.wok.position.y = .34 + Math.sin(w.hit * Math.PI) * .22; this.bell.rotation.z = Math.sin(T * 55) * .14 * b.hit;

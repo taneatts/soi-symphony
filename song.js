@@ -19,10 +19,10 @@ export const ORDERS = [
     'H-----------B...', 'H-----------B...', 'K.......K...B...', 'H-------W...B...',
     'K...K...W...W...', 'H-------K.K.B...', 'K.K.K...W...B...', 'K.K.K.K.W.W.B...'] },
   { dish: 'The Whole Soi', who: 'the soi dog', joins: 'Even the soi dog sings', tips: { 0: 'Everybody is hungry', 2: 'Mortar and bell together!' }, bars: [
-    'K.W.K...K.W.B...', 'K.W.K.W.K...B...', 'H-------K.K.X...', 'K.W.K.W.B...B...',
-    'K.K.W.W.K...X...', 'H-------K.W.B...', 'K.W.K.W.K.W.B...', 'K.W.B...K.W.X...'] }
+    'K.K.W...K.K.B...', 'K...W.W.K...B...', 'H-------K.K.X...', 'K.K.W...W...B...',
+    'K.K.W.W.K...X...', 'H-------K...B...', 'K.K.K...W.W.B...', 'K...W...K.K.X...'] } // busiest order, but a quick change of station only 7 times (a player found 26 too many)
 ];
-export const ENCORE = ['X.......X.......', 'H-----------X...', 'K.W.K.W.K.W.B...', 'H-----------....'];
+export const ENCORE = ['X.......X.......', 'H-----------X...', 'K.K.W.W.K.K.B...', 'H-----------....'];
 export const TOTAL_BARS = LEAD_IN + ORDERS.length * 8 + ENCORE.length;
 export const FINAL_HIT = TOTAL_BARS * BAR;   // one last bell
 export const SONG_END = FINAL_HIT + BAR * 1.5;

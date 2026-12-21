@@ -3,7 +3,7 @@ import { BEAT, BAR, STEP } from './song.js';
 
 const F = [110, 440, 880];
 export const LESSONS = [
-  { name: 'Pound', keys: 'Press \u2190 as the food lands', touch: 'Tap the left side as the food lands', bar: 'K...K...K...K...', need: 3 },
+  { name: 'Pound', keys: 'Press \u2190 when the ring closes on the circle', touch: 'Tap the left side when the ring closes on the circle', bar: 'K...K...K...K...', need: 3 },
   { name: 'Toss', keys: 'Press \u2193 for the wok', touch: 'Tap the middle for the wok', bar: 'W...W...W...W...', need: 3 },
   { name: 'Long noodles', keys: 'Hold \u2193 until they run out', touch: 'Hold the middle until they run out', bar: 'H-----..H-----..', need: 2 },
   { name: 'Ring', keys: 'Press \u2192 to serve', touch: 'Tap the right side to serve', bar: 'B...B...B...B...', need: 3 },
