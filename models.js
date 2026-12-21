@@ -5,7 +5,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // Add a name here once models/<name>.glb is finished. Anything not listed, or that fails to load, keeps its simple shape.
-const READY = ['mortar', 'pestle', 'wok', 'bell', 'iceman', 'handbell', 'auntie', 'bamboo', 'rider', 'grandpa', 'khaen', 'dog', 'dish0', 'dish1', 'dish2', 'dish3', 'dish4', 'student', 'office', 'grandma', 'traveller', 'kid', 'vendor', 'builder', 'teen', 'uncle', 'girl', 'food0', 'food1', 'food2', 'food3', 'food4', 'food5', 'food6', 'food7', 'food8', 'house0', 'house1', 'house2', 'pole', 'tuktuk', 'table', 'stool', 'caddy', 'stove', 'plant', 'lantern', 'cat', 'fruitcart', 'garland', 'balloons', 'icecart', 'noodlestall', 'taxistand', 'speakers', 'sleepdog'];
+const READY = ['cart', 'mortar', 'pestle', 'wok', 'bell', 'iceman', 'handbell', 'auntie', 'bamboo', 'rider', 'grandpa', 'khaen', 'dog', 'dish0', 'dish1', 'dish2', 'dish3', 'dish4', 'student', 'office', 'grandma', 'traveller', 'kid', 'vendor', 'builder', 'teen', 'uncle', 'girl', 'food0', 'food1', 'food2', 'food3', 'food4', 'food5', 'food6', 'food7', 'food8', 'house0', 'house1', 'house2', 'pole', 'tuktuk', 'table', 'stool', 'caddy', 'stove', 'plant', 'lantern', 'cat', 'fruitcart', 'garland', 'balloons', 'icecart', 'noodlestall', 'taxistand', 'speakers', 'sleepdog'];
 
 // size: [axis, length in the game]. turn: [x, y, z] in radians to face the player. at: where its foot sits.
 // foot: 'bottom', 'top', or how far up it is held (0 to 1). twin: draw it twice, this far apart, for a khaen's two rows of pipes.
@@ -16,6 +16,7 @@ const READY = ['mortar', 'pestle', 'wok', 'bell', 'iceman', 'handbell', 'auntie'
 // plain: background, drawn with a cheaper material that only keeps the paint (it covers much of the screen).
 // glow: the food lights itself a little with its own paint, so it stands out from the dark street while it flies.
 export const SLOTS = {
+  cart: { size: ['x', 7.3], tall: 1.3 }, // the cook's cart body under the three stations (scene.js CART_AT)
   mortar: { size: ['x', 1.12], tall: .82 },
   pestle: { size: ['y', 1.3], tone: .75 },
   wok: { size: ['z', 1.6], bowl: true, tall: .43, tone: .5, turn: [0, -Math.PI / 2, 0] },

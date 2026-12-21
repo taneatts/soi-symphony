@@ -15,6 +15,7 @@ export const LANE_COLORS = ['#ff7a3d', '#ffc83d', '#4fe0c0'];
 const X = [-2.05, 0, 2.05], TOP = 1.0, FLIGHT = BEAT * 2.5;
 const SEAT = [[-3.85, 0, -1.6], [-1.03, 0, -1.6], [1.03, 0, -2], [3.85, 0, -1.6], [0, 4.1, -.72]], PLATE = [1.03, TOP, .82]; // where neighbours stand, where the dish is put together
 const MOUTH = [1.72, 1.56, 1.5];
+const CART_AT = [.32, -.3, .05]; // where the Hyper3D cart body stands: its worktop meets TOP
 const AIM = [[1.74, .62], [1.66, .86], [1.42, .56]]; // height and radius of each station's rim, where the timing rings sit         // height where things land
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .75, ...o });
 const mesh = (geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); return o; };
@@ -92,7 +93,8 @@ export class Scene {
     const top = mesh(new THREE.BoxGeometry(6.9, .12, 2.3), worn, 0, TOP - .06, .1); top.receiveShadow = true; c.add(top);
     const cloth = document.createElement('canvas'); cloth.width = cloth.height = 64; const k = cloth.getContext('2d'); k.fillStyle = '#ff4f79'; k.fillRect(0, 0, 64, 64); k.fillStyle = '#ffd2dc'; k.fillRect(0, 0, 32, 32); k.fillRect(32, 32, 32, 32);
     const tex = new THREE.CanvasTexture(cloth); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(14, 2.2); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter;
-    c.add(mesh(new THREE.BoxGeometry(6.9, 1.1, .06), new THREE.MeshStandardMaterial({ map: tex, roughness: .6 }), 0, .4, 1.26), mesh(new THREE.BoxGeometry(6.96, .07, .08), steel, 0, TOP - .02, 1.27));
+    const front = mesh(new THREE.BoxGeometry(6.9, 1.1, .06), new THREE.MeshStandardMaterial({ map: tex, roughness: .6 }), 0, .4, 1.26), rail = mesh(new THREE.BoxGeometry(6.96, .07, .08), steel, 0, TOP - .02, 1.27);
+    c.add(front, rail); this.cartBody = [top, front, rail]; // the Hyper3D cart takes their place (loadModels)
     for (const x of [-3.35, 3.35]) c.add(mesh(new THREE.CylinderGeometry(.045, .045, 3.1, 8), steel, x, 2.5, -.85));
     const roof = mesh(new THREE.BoxGeometry(7.3, .1, 1.5), mat('#12a08c'), 0, 4.02, -.75); roof.rotation.x = .14; c.add(roof);
     for (let i = 0; i < 15; i++) c.add(mesh(new THREE.ConeGeometry(.24, .3, 3), mat(i % 2 ? '#ffc83d' : '#12a08c'), -3.4 + i * .486, 3.74, -.05).rotateX(Math.PI));
@@ -246,6 +248,7 @@ export class Scene {
       else if (name === 'pestle') swap(this.pestle, m);
       else if (name === 'wok') swap(this.wok, m);
       else if (name === 'bell') swap(this.bell, m);
+      else if (name === 'cart') { this.cartBody.forEach(o => { o.visible = false; }); m.traverse(o => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = false; } }); m.position.add(new THREE.Vector3(...CART_AT)); this.cartG.add(m); }
       else if (who >= 0) { const n = this.band[who], held = slot.holds && (all.get(slot.holds) || HELD[slot.holds]()); n.move = modelled(who, n.g, m, held, slot.hand); }
       else if (STREET.includes(name)) this.placeStreet(name, m, all);
       else if (FEST.includes(name)) this.placeFest(name, m);
