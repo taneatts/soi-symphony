@@ -30,6 +30,20 @@ export const SONG_END = FINAL_HIT + BAR * 1.5;
 // When each neighbour sounds inside a bar, in sixteenths. The scene moves them on the same steps.
 export const PARTS = [[2, 3, 10, 11, 14], [4, 6, 7, 12, 14, 15], [0, 3, 6, 8, 11, 14], [0, 3, 4, 6, 8, 10, 12, 14], [4, 7, 12]];
 
+// The tune of the soi, on a phin (Thai lute): [sixteenth, semitone from A3, length], one bar per step of the chord walk.
+// It comes in for the last order and the encore, louder with every neighbour playing, and carries the street party after the song.
+export const HOOK = [
+  [[0, 12, 2], [2, 15, 1], [3, 17, 1], [4, 15, 2], [6, 12, 2], [8, 10, 2], [10, 12, 6]],
+  [[0, 19, 2], [2, 17, 1], [3, 15, 1], [4, 17, 2], [6, 15, 2], [8, 12, 3], [11, 15, 1], [12, 12, 4]],
+  [[0, 22, 2], [2, 19, 2], [4, 17, 2], [6, 19, 2], [8, 22, 3], [11, 19, 1], [12, 17, 4]],
+  [[0, 15, 2], [2, 12, 2], [4, 10, 2], [6, 12, 2], [8, 7, 4], [12, 12, 4]],
+  [[0, 15, 2], [2, 19, 2], [4, 22, 2], [6, 19, 2], [8, 15, 2], [10, 19, 1], [11, 22, 1], [12, 24, 4]],
+  [[0, 17, 2], [2, 20, 1], [3, 17, 1], [4, 15, 2], [6, 17, 2], [8, 24, 2], [10, 20, 2], [12, 17, 4]],
+  [[0, 19, 2], [2, 22, 2], [4, 19, 1], [5, 17, 1], [6, 14, 2], [8, 17, 2], [10, 19, 2], [12, 22, 4]],
+  [[0, 24, 3], [3, 22, 1], [4, 19, 2], [6, 17, 2], [8, 15, 2], [10, 12, 6]]
+];
+const PARTY_FROM = (TOTAL_BARS + 1) * 16 + 8; // the sixteenth the song ends on (SONG_END), where the party groove picks up
+
 export const STAGE = [.6, .72, .72, .72, .74, .8]; // level of the band through the night
 // A minor over an eight-bar walk: Am Am G Am C Dm G Am.
 const ROOTS = [0, 0, -2, 0, 3, 5, -2, 0], THIRD = [3, 3, 4, 3, 4, 3, 4, 3];
@@ -121,6 +135,7 @@ export class Band {
   step(i, t) {
     if (this.practice) { const s = i % 16; if (s % 4 === 0) this.kick(t); if (s % 4 === 2) this.hiss('highpass', 7500, 1, t, .05, .16); if (s % 8 === 0) this.bass(hz(-24 + (i % 32 < 16 ? 0 : 3)), t, .3); if (s === 4 || s === 12) this.khaen([0, 7, 12], t, .13, .04); return; }
     const bar = Math.floor(i / 16), s = i % 16, body = bar - LEAD_IN, oi = body < 0 ? -1 : Math.floor(body / 8), bi = walk(body), root = ROOTS[bi], third = THIRD[bi];
+    if (i >= PARTY_FROM) return this.partyStep(i - PARTY_FROM, t);
     if (bar > TOTAL_BARS) return;
     if (bar === TOTAL_BARS) { if (s === 0) { this.kick(t); this.khaen([0, 7, 12, 15, 19], t, BAR * 1.2, .07); this.osc('sine', hz(-24), t, 1.6, .5); if (this.playing[4]) this.bark(t + BEAT * 2, 1.15); } return; }
     if (oi < 0) { if (s % 4 === 0) this.hiss('highpass', 6000, 1, t, .05, s === 0 ? .3 : .16); if (bar === LEAD_IN - 1 && s % 4 === 0) this.osc('triangle', s === 12 ? 1320 : 880, t, .07, .2); return; }
@@ -134,7 +149,23 @@ export class Band {
     if (oi >= 1 && !quiet && !this.playing[2] && s % 8 === 0) this.bass(hz(root - 24), t, .3);
     if (oi >= 2) { if (rain) { if (s === 0) this.khaen([root, root + 7, root + 12], t, BAR * .96, .035); } else if (s % 8 === 4 || s % 8 === 7) this.khaen([root, root + 7, root + 12, root + 12 + third], t, .13, .04); }
     PARTS.forEach((p, who) => { const k = p.indexOf(s); if (this.playing[who] && k >= 0) this.neighbour(who, k, bi, t, quiet ? 1.3 : 2.1); });
+    if (oi >= 4) this.lead(bi, s, t, this.band());
   }
+  band() { const n = this.playing.filter(Boolean).length; return n ? .5 + n * .1 : 0; } // how loud the tune is: nobody playing, no tune
+  lead(bi, s, t, v) { if (v) for (const [at, n, l] of HOOK[bi]) if (at === s) this.phin(n, t, l * STEP * 1.15, v); }
+  phin(n, t, d, v) { const f = hz(n), bus = this.phinBus(); this.osc('sawtooth', f, t, d, .46 * v, bus, f, .002); this.osc('triangle', f * 2, t, d * .5, .25 * v, bus, f * 2, .002); this.hiss('bandpass', 3400, 3, t, .014, .3 * v, bus); }
+  phinBus() { if (!this._p) { this._p = this.ac.createBiquadFilter(); this._p.type = 'lowpass'; this._p.frequency.value = 2900; this._p.Q.value = 1.4; this._p.connect(this.tone); this._p.connect(this.send); } return this._p; }
+  // After the last bell the band keeps going while the soi dances: four on the floor, the neighbours who made it, and the tune.
+  partyStep(k, t) {
+    if (!this.partying) return; const s = k % 16, bi = Math.floor(k / 16) % 8, root = ROOTS[bi], third = THIRD[bi];
+    if (s % 4 === 0) this.kick(t); if (s === 4 || s === 12) this.clap(t); if (s % 2 === 0) this.hiss('highpass', 7500, 1, t, s % 4 === 2 ? .07 : .03, s % 4 === 2 ? .2 : .1);
+    if (!this.playing[2] && (s === 0 || s === 6 || s === 8 || s === 14)) this.bass(hz(root - 24), t, .22);
+    if (s % 8 === 4 || s % 8 === 7) this.khaen([root, root + 7, root + 12, root + 12 + third], t, .13, .04);
+    PARTS.forEach((p, who) => { const j = p.indexOf(s); if (this.playing[who] && j >= 0) this.neighbour(who, j, bi, t, 2.1); });
+    this.lead(bi, s, t, this.band());
+  }
+  party() { this.partying = true; const now = this.ac.currentTime; this.tone.frequency.setTargetAtTime(16000, now, .1); this.stage.gain.setTargetAtTime(.8, now, .2); }
+  fade() { if (!this.partying) return; const now = this.ac.currentTime; this.out.gain.setTargetAtTime(0, now, 1.1); clearTimeout(this.fadeT); this.fadeT = setTimeout(() => { this.partying = false; }, 5000); }
   neighbour(who, k, bi, t, v) {
     const root = ROOTS[bi];
     if (who === 0) { const f = hz(24 + root + (root > 0 ? -12 : 0) + [7, 7, 7, 7, 12][k]); for (const [m, a, l] of [[1, .13, .5], [2.76, .07, .3], [5.4, .04, .16]]) this.osc('sine', f * m, t, l, a * v, this.tone); }
@@ -152,7 +183,7 @@ export class Band {
   khaen(notes, t, d, v) { for (const n of notes) for (const c of [-.06, .06]) this.osc('sawtooth', hz(n + c), t, d, v * .5, this.khaenBus(), undefined, d > 1 ? .12 : .012); }
   khaenBus() { if (!this._k) { this._k = this.ac.createBiquadFilter(); this._k.type = 'bandpass'; this._k.frequency.value = 1500; this._k.Q.value = .6; this._k.connect(this.tone); this._k.connect(this.send); } return this._k; }
 
-  start(practice = false) { this.practice = practice; this.stage.gain.cancelScheduledValues(0); this.stage.gain.value = STAGE[0]; this.cook.gain.cancelScheduledValues(0); this.cook.gain.value = 1; this.t0 = this.ac.currentTime + .25; this.next = 0; }
+  start(practice = false) { this.practice = practice; this.partying = false; clearTimeout(this.fadeT); this.out.gain.cancelScheduledValues(0); this.out.gain.value = .62; this.stage.gain.cancelScheduledValues(0); this.stage.gain.value = STAGE[0]; this.cook.gain.cancelScheduledValues(0); this.cook.gain.value = 1; this.t0 = this.ac.currentTime + .25; this.next = 0; }
   // Queue everything that falls in the next stretch of time.
   pump(ahead = .18) { const now = this.ac.currentTime; while (this.t0 + this.next * STEP < now + ahead) { const t = this.t0 + this.next * STEP; if (t > now - .02) this.step(this.next, Math.max(t, now)); this.next++; } }
   mood(m) { this.tone.frequency.setTargetAtTime(m > .5 ? 16000 : 500 + m * 5000, this.ac.currentTime, .25); }

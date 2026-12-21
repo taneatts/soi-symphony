@@ -5,7 +5,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // Add a name here once models/<name>.glb is finished. Anything not listed, or that fails to load, keeps its simple shape.
-const READY = ['mortar', 'pestle', 'wok', 'bell', 'iceman', 'handbell', 'auntie', 'bamboo', 'rider', 'grandpa', 'khaen', 'dog', 'dish0', 'dish1', 'dish2', 'dish3', 'dish4', 'student', 'office', 'grandma', 'traveller', 'kid', 'food0', 'food1', 'food2', 'food3', 'food4', 'food5', 'food6', 'food7', 'food8', 'house0', 'house1', 'house2', 'pole', 'tuktuk', 'table', 'stool', 'caddy', 'stove', 'plant', 'lantern', 'cat', 'fruitcart', 'garland', 'balloons', 'icecart', 'noodlestall', 'taxistand', 'speakers', 'sleepdog'];
+const READY = ['mortar', 'pestle', 'wok', 'bell', 'iceman', 'handbell', 'auntie', 'bamboo', 'rider', 'grandpa', 'khaen', 'dog', 'dish0', 'dish1', 'dish2', 'dish3', 'dish4', 'student', 'office', 'grandma', 'traveller', 'kid', 'vendor', 'builder', 'teen', 'uncle', 'girl', 'food0', 'food1', 'food2', 'food3', 'food4', 'food5', 'food6', 'food7', 'food8', 'house0', 'house1', 'house2', 'pole', 'tuktuk', 'table', 'stool', 'caddy', 'stove', 'plant', 'lantern', 'cat', 'fruitcart', 'garland', 'balloons', 'icecart', 'noodlestall', 'taxistand', 'speakers', 'sleepdog'];
 
 // size: [axis, length in the game]. turn: [x, y, z] in radians to face the player. at: where its foot sits.
 // foot: 'bottom', 'top', or how far up it is held (0 to 1). twin: draw it twice, this far apart, for a khaen's two rows of pipes.
@@ -44,7 +44,9 @@ export const SLOTS = {
   table: { size: ['x', 1.15], tone: .6, plain: true }, stool: { size: ['y', .44], tone: .85, plain: true }, caddy: { size: ['x', .5], tone: .6 }, stove: { size: ['x', .95], tall: .3, tone: .6 },
   // the crowd: one person in a T-pose, drawn many times (see crowd.js). dance: the end of the clip name they dance at the street party
   student: { size: ['y', 1.5], tone: .52, dance: '009', arms: [.2, .87, .085], neck: .945 }, office: { size: ['y', 1.62], tone: .52, dance: '140', arms: [.21, .89, .085], neck: .97 }, grandma: { size: ['y', 1.46], tone: .52, dance: '025', arms: [.19, .8, .078], neck: .868 },
-  traveller: { size: ['y', 1.74], tone: .52, dance: '117', arms: [.2, 1.05, .085], neck: 1.155 }, kid: { size: ['y', 1.15], tone: .52, dance: '030', arms: [.155, .624, .068], neck: .683 }
+  traveller: { size: ['y', 1.74], tone: .52, dance: '117', arms: [.2, 1.05, .085], neck: 1.155 }, kid: { size: ['y', 1.15], tone: .52, dance: '030', arms: [.155, .624, .068], neck: .683 },
+  vendor: { size: ['y', 1.52], tone: .52, dance: '025', arms: [.21, .841, .08], neck: .915 }, builder: { size: ['y', 1.66], tone: .52, dance: '140', arms: [.24, .904, .088], neck: .982 }, teen: { size: ['y', 1.58], tone: .52, dance: '117', arms: [.17, .865, .073], neck: .93 },
+  uncle: { size: ['y', 1.58], tone: .52, dance: '009', arms: [.3, .976, .09], neck: 1.055 }, girl: { size: ['y', 1.08], tone: .52, dance: '030', arms: [.17, .6, .078], neck: .67 }
 };
 
 // Whatever size, offset or direction a file comes in, hand back a group that fits its slot.

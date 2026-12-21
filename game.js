@@ -103,6 +103,7 @@ function finish() {
   $('endAcc').textContent = Math.round(acc * 100) + '%'; $('endCombo').textContent = r.maxCombo; $('endCrowd').textContent = band5 + ' of 5';
   $('endList').replaceChildren(...ORDERS.map((o, i) => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span'), st = r.stars[i] || 0; a.textContent = o.dish; b.textContent = '\u2605'.repeat(st) + '\u2606'.repeat(3 - st); b.setAttribute('aria-label', st + ' of 3 stars'); li.append(a, b); return li; }));
   // a few seconds of street party before the score card, if anyone is left to dance (any key or tap skips it)
+  if (band5) band.party(); // the band plays on through the street party, then fades under the score card
   if (band5 && !calm) { view('party'); band.cheer(1); banner(band5 === 5 ? 'The whole soi is dancing!' : 'The soi is dancing!', ''); clearTimeout(partyT); partyT = setTimeout(endCard, 4200); } else endCard();
 }
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let partyT;
@@ -119,7 +120,7 @@ async function photo() { // a picture of the street party with the night's resul
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   btn.textContent = 'Photo saved'; setTimeout(() => { btn.textContent = 'Save a photo'; }, 2500);
 }
-function endCard() { clearTimeout(partyT); if (mode !== 'over' || document.body.classList.contains('over')) return; view('over'); showFix(); $('again').focus(); }
+function endCard() { clearTimeout(partyT); if (mode !== 'over' || document.body.classList.contains('over')) return; band.fade(); view('over'); showFix(); $('again').focus(); }
 
 /* ---------- text on screen ---------- */
 let scored = -1; function hud() { const s = Math.round(round.score); if (s !== scored) { scored = s; put('score', s.toLocaleString('en-US')); } put('combo', round.combo >= 5 ? round.combo + ' combo' : ''); }
@@ -176,7 +177,7 @@ function tick(dt) {
     wokLabel();
     if (now > SONG_END) finish();
     }
-  } else if (mode === 'title' || mode === 'over' || mode === 'ready') now += dt;
+  } else if (mode === 'title' || mode === 'over' || mode === 'ready') { now += dt; if (mode === 'over' && band?.partying) band.pump(); }
   const title = mode === 'title' || mode === 'ready', stopped = mode === 'pause' || mode === 'count';
   scene.update(now, stopped ? 0 : dt, { notes: round.notes, held: round.held, crowd: title ? 3 : round.crowd, rain: mode === 'play' && !!ORDERS[round.order]?.rain, mood: title ? .5 : round.mood, live: mode === 'play' || stopped, party: mode === 'over', playing: title ? TITLE_BAND : round.playing, order: title ? -1 : round.order, cooked: round.order >= 0 && round.order < ORDERS.length ? round.points(round.order) : 0 });
 }

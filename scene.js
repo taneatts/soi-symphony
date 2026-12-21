@@ -226,7 +226,7 @@ export class Scene {
   dress(name, m, slot) {
     const who = this.people.filter((_, i) => CROWD[typeAt(i)] === name), o = crowdMesh(m, slot, who.length);
     who.forEach((g, k) => { g.clear(); this.s.remove(g); g.userData.shirt.toArray(o.userData.tint.array, k * 3); }); (this.troupe ??= []).push({ o, who }); this.s.add(o); this.placeCrowd();
-    recordDance(m, (m.userData.clips || []).find(c => c.name.endsWith(slot.dance))).then(d => { if (!d) return; const u = o.userData.u; u.uVat.value = d.tex; u.uVatSize.value.copy(d.size); o.userData.loop = d.length; }); // for the street party at the end
+    recordDance(m, (m.userData.clips || []).find(c => c.name.endsWith(slot.dance))).then(d => { if (!d) return; const u = o.userData.u; u.uVat.value = d.tex; this.r.initTexture(d.tex); u.uVatSize.value.copy(d.size); o.userData.loop = d.length; }); // for the street party at the end
   }
   placeCrowd() {
     for (const { o, who } of this.troupe || []) {

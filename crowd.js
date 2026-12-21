@@ -1,9 +1,10 @@
 // The street crowd: five light models drawn many times over, each person with their own shirt colour and their own waving arms.
 import * as THREE from 'three';
 
-export const CROWD = ['student', 'office', 'grandma', 'traveller', 'kid'];
-// who stands at place i. Neighbours in a row always differ, only a few are travellers, and the kid only stands in the front row, where it can be seen.
-export const typeAt = i => { const row = Math.floor(i / 10), t = (i % 10 + row * 2) % 5; return row && t === 4 ? 0 : row === 2 && t === 3 ? 2 : t; };
+export const CROWD = ['student', 'office', 'grandma', 'traveller', 'kid', 'vendor', 'builder', 'teen', 'uncle', 'girl'];
+// who stands at place i (3 rows of 10, odd places on the right). Everyone in a row differs from the person beside them, only a few are travellers, and the two children only stand in the front row, where they can be seen.
+const ROWS = [[0, 5, 4, 1, 6, 9, 2, 7, 3, 8], [6, 1, 8, 0, 7, 2, 5, 3, 1, 6], [7, 2, 5, 0, 8, 1, 6, 7, 2, 5]];
+export const typeAt = i => ROWS[Math.floor(i / 10)][i % 10];
 
 const ease = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const HEAD = `attribute float aArm; attribute vec2 iArm; attribute vec3 iTint; uniform vec2 uShoulder; varying vec3 vTint; varying float vUp;
