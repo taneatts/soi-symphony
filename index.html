@@ -30,8 +30,17 @@
   <button id="go" class="cta">Open the cart</button>
   <fieldset class="level"><legend class="sr">Difficulty</legend><label><input type="radio" name="l1" value="easy"><span>Easy</span></label><label><input type="radio" name="l1" value="normal"><span>Normal</span></label></fieldset>
   <p class="how"><span class="onkeys">Press <kbd>&larr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd> when the ring closes on the circle.</span><span class="ontouch">Tap left, middle or right when the ring closes on the circle.</span></p>
-  <button id="practice" class="plain">Practice the moves</button>
+  <div class="links"><button id="practice" class="plain">Practice the moves</button><button class="plain syncBtn">Sound check</button></div>
 </main>
+
+<section id="syncScreen" class="screen">
+  <h2>Sound check</h2>
+  <p id="syncTip">Phones and headphones play sound a little late. Tap anywhere on each click you hear, and the rings will line up with the music.</p>
+  <p id="syncDots" aria-hidden="true"></p>
+  <p id="syncSays" role="status"></p>
+  <button id="syncGo" class="cta">Start</button>
+  <button id="syncBack" class="plain">Back</button>
+</section>
 
 <section id="readyScreen" class="screen">
   <h2>You can cook!</h2>
@@ -39,6 +48,7 @@
   <fieldset class="level"><legend class="sr">Difficulty</legend><label><input type="radio" name="l2" value="easy"><span>Easy</span></label><label><input type="radio" name="l2" value="normal"><span>Normal</span></label></fieldset>
   <button class="fix" hidden></button><p class="fixed" role="status"></p>
   <button id="readyGo" class="cta">Open the cart</button>
+  <p class="how">First time on this phone or with these headphones? <button class="plain syncBtn">Sound check</button> (15 seconds)</p>
 </section>
 
 <section id="pauseScreen" class="screen">
@@ -48,8 +58,8 @@
   <ul class="moves"><li><kbd class="onkeys">&larr;</kbd><b class="ontouch">Left</b>Pound the mortar</li><li><kbd class="onkeys">&darr;</kbd><b class="ontouch">Middle</b>Toss the wok. Hold for long noodles</li><li><kbd class="onkeys">&rarr;</kbd><b class="ontouch">Right</b>Ring the bell to serve</li></ul>
   <p class="how">Drop too much food and a neighbour walks off. A clean streak brings them back.</p>
   <button class="fix" hidden></button><p class="fixed" role="status"></p>
-  <label>Timing <output id="offVal"></output><input id="off" type="range" min="-300" max="300" step="5"></label>
-  <p class="how">Hits feel late on wireless headphones? Move this to the right.</p>
+  <label>Timing <output id="offVal"></output><input id="off" type="range" min="-300" max="500" step="5"></label>
+  <p class="how">Rings not in time with the music? Move this to the right, or do the sound check from the start screen.</p>
 </section>
 
 <section id="overScreen" class="screen">
@@ -60,7 +70,7 @@
   <button class="fix" hidden></button><p class="fixed" role="status"></p>
   <fieldset class="level"><legend class="sr">Difficulty</legend><label><input type="radio" name="l3" value="easy"><span>Easy</span></label><label><input type="radio" name="l3" value="normal"><span>Normal</span></label></fieldset>
   <button id="again" class="cta">Cook again</button>
-  <div class="links"><button id="photo" class="plain" aria-live="polite">Save a photo</button><button id="practice2" class="plain">Practice the moves</button></div>
+  <div class="links"><button id="photo" class="plain" aria-live="polite">Save a photo</button><button id="practice2" class="plain">Practice the moves</button><button class="plain syncBtn">Sound check</button></div>
 </section>
 <script type="module" src="game.js"></script>
 </body>

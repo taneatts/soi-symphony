@@ -131,6 +131,7 @@ function flashKey(l, on) { document.querySelectorAll('.key')[l].classList.toggle
 /* ---------- input ---------- */
 const KEYS = { ArrowLeft: 0, KeyA: 0, KeyD: 0, ArrowDown: 1, ArrowUp: 1, KeyF: 1, KeyS: 1, Space: 1, ArrowRight: 2, KeyJ: 2, KeyK: 2, KeyL: 2 };
 addEventListener('keydown', e => {
+  if (mode === 'sync') { if (e.code === 'Escape') syncClose(); else if (sync?.on && !e.repeat && e.code !== 'Tab') { e.preventDefault(); syncTap(e.timeStamp); } return; }
   if (document.body.classList.contains('party')) { e.preventDefault(); endCard(); return; }
   if (e.code === 'Escape') { if (mode === 'play' || mode === 'count') pause(); else if (mode === 'pause') resume(); return; }
   if (e.target.matches?.('input') || (mode !== 'play' && (e.code === 'Enter' || e.code === 'Space'))) return; // let buttons work
@@ -146,6 +147,42 @@ $('photo').onclick = () => { photo().catch(() => {}); }; $('go').onclick = () =>
 document.querySelectorAll('.level input').forEach(i => { i.onchange = () => setLevel(i.value); }); setLevel(level); document.querySelectorAll('.fix').forEach(b => { b.onclick = fix; }); $('pauseBtn').onclick = pause;
 function showOffset() { $('offVal').textContent = (offset > 0 ? '+' : '') + Math.round(offset * 1000) + ' ms'; $('off').value = Math.round(offset * 1000); }
 $('off').oninput = e => { offset = e.target.value / 1000; taps = []; showFix(); store.set('offset', e.target.value); showOffset(); }; showOffset();
+
+/* ---------- sound check ---------- */
+// Phones (and wireless headphones) play sound later than the browser says. The player taps on clicks they can only hear,
+// and the median delay moves the rings and the judging onto the music they actually hear. Taps on the rings can't find this.
+const SYNC = { gap: .75, clicks: 12, skip: 2 }; let sync = null; // 80 a minute, so a tap belongs to one click even with a slow headset
+function syncOpen() { sync = { back: mode }; mode = 'sync'; view('sync'); $('syncTip').hidden = false; $('syncDots').textContent = ''; $('syncSays').textContent = ''; $('syncGo').textContent = 'Start'; $('syncGo').hidden = false; $('syncBack').textContent = 'Back'; $('syncGo').focus(); }
+async function syncStart() {
+  band ??= new Band(); await band.ac.resume(); const ac = band.ac; if (mode !== 'sync') return;
+  clearTimeout(band.fadeT); band.partying = false; band.out.gain.cancelScheduledValues(0); band.out.gain.value = .62;
+  sync.bus?.disconnect(); sync.bus = ac.createGain(); sync.bus.connect(band.out);
+  const t0 = ac.currentTime + .9; sync.clicks = Array.from({ length: SYNC.clicks }, (_, i) => t0 + i * SYNC.gap); sync.taps = []; sync.on = true;
+  sync.clicks.forEach((t, i) => { band.osc('sine', i < SYNC.skip ? 1320 : 1760, t, .07, .55, sync.bus); band.osc('square', 880, t, .03, .12, sync.bus); });
+  $('syncGo').hidden = $('syncTip').hidden = true; $('syncSays').textContent = 'Tap on every click'; syncDots();
+  clearTimeout(sync.end); sync.end = setTimeout(syncDone, (t0 - ac.currentTime + SYNC.clicks * SYNC.gap + .3) * 1000);
+}
+function syncDots() { const n = sync.taps.length; $('syncDots').textContent = '\u25cf'.repeat(n) + '\u25cb'.repeat(Math.max(0, SYNC.clicks - SYNC.skip - n)); }
+function syncTap(stamp) {
+  if (!sync?.on) return; const t = band.ac.currentTime - Math.max(0, (performance.now() - stamp) / 1000);
+  const i = Math.floor((t - sync.clicks[0] + .2) / SYNC.gap); // a tap counts for the click up to .2 s after it or .55 s before it
+  if (i < SYNC.skip || i >= SYNC.clicks || sync.taps.some(x => x.i === i)) return;
+  sync.taps.push({ i, d: t - sync.clicks[i] }); syncDots();
+}
+function syncDone() {
+  if (!sync?.on) return; sync.on = false; const d = sync.taps.map(x => x.d).sort((a, b) => a - b), n = d.length, mid = d[n >> 1];
+  $('syncGo').hidden = false; $('syncGo').textContent = 'Try again';
+  if (n < 6) { $('syncSays').textContent = 'Not enough taps. Try again and tap on every click.'; return; }
+  if (d.filter(x => Math.abs(x - mid) < .07).length < n * .7) { $('syncSays').textContent = 'The taps were uneven. Try again, listening for a steady beat.'; return; }
+  offset = Math.max(-.3, Math.min(.5, mid - (band.ac.outputLatency || band.ac.baseLatency || 0))); taps = []; store.set('offset', Math.round(offset * 1000)); showOffset(); showFix();
+  $('syncSays').textContent = `Sound reaches you about ${Math.max(0, Math.round(mid * 1000))} ms late here. The rings now follow what you hear.`; $('syncBack').textContent = 'Done'; $('syncBack').focus();
+}
+function syncClose() {
+  if (!sync) return; clearTimeout(sync.end); sync.on = false; sync.bus?.disconnect(); mode = sync.back; sync = null; view(mode);
+  ({ title: $('go'), ready: $('readyGo'), over: $('again') })[mode]?.focus();
+}
+document.querySelectorAll('.syncBtn').forEach(b => { b.onclick = syncOpen; }); $('syncGo').onclick = syncStart; $('syncBack').onclick = syncClose;
+$('syncScreen').addEventListener('pointerdown', e => { if (e.target.closest('button')) return; e.preventDefault(); syncTap(e.timeStamp); });
 function pause() {
   if (mode !== 'play' && mode !== 'count') return; clearInterval(count); mode = 'pause'; fingers.clear(); band.ac.suspend(); $('count').textContent = '';
   for (const n of round.held) if (n) { round.held[n.lane] = null; n.done = true; } quiet(); // a hold cut short by the pause is forgiven
@@ -177,9 +214,9 @@ function tick(dt) {
     wokLabel();
     if (now > SONG_END) finish();
     }
-  } else if (mode === 'title' || mode === 'over' || mode === 'ready') { now += dt; if (mode === 'over' && band?.partying) band.pump(); }
-  const title = mode === 'title' || mode === 'ready', stopped = mode === 'pause' || mode === 'count';
-  scene.update(now, stopped ? 0 : dt, { notes: round.notes, held: round.held, crowd: title ? 3 : round.crowd, rain: mode === 'play' && !!ORDERS[round.order]?.rain, mood: title ? .5 : round.mood, live: mode === 'play' || stopped, party: mode === 'over', playing: title ? TITLE_BAND : round.playing, order: title ? -1 : round.order, cooked: round.order >= 0 && round.order < ORDERS.length ? round.points(round.order) : 0 });
+  } else if (mode === 'title' || mode === 'over' || mode === 'ready' || mode === 'sync') { now += dt; if (mode === 'over' && band?.partying) band.pump(); }
+  const was = mode === 'sync' ? sync?.back : mode, title = was === 'title' || was === 'ready', stopped = mode === 'pause' || mode === 'count';
+  scene.update(now, stopped ? 0 : dt, { notes: round.notes, held: round.held, crowd: title ? 3 : round.crowd, rain: mode === 'play' && !!ORDERS[round.order]?.rain, mood: title ? .5 : round.mood, live: mode === 'play' || stopped, party: was === 'over', playing: title ? TITLE_BAND : round.playing, order: title ? -1 : round.order, cooked: round.order >= 0 && round.order < ORDERS.length ? round.points(round.order) : 0 });
 }
 function wokLabel() {
   const soon = round.held[1] || round.notes.some(n => n.len && !n.state && n.t - now < BEAT * 2 && n.t > now - .1); put('wokKey', soon ? 'Hold' : 'Toss'); $('wokKey').parentElement.classList.toggle('hold', !!soon);
@@ -188,12 +225,12 @@ const TITLE_BAND = [true, true, true, true, true];
 const phone = params.has('report') ? { gaps: [], sent: false } : null; // phone test over home Wi-Fi: send the frame times back to serve.mjs once the song ends
 function report() {
   const s = [...phone.gaps].sort((x, y) => x - y), at = k => +s[Math.min(s.length - 1, Math.floor(s.length * k))].toFixed(1); phone.sent = true;
-  const r = { frames: s.length, median: at(.5), p95: at(.95), p99: at(.99), worst: +s[s.length - 1].toFixed(1), slow: slow.slice(0, 40), screen: [innerWidth, innerHeight, devicePixelRatio], loaded: phone.loaded, agent: navigator.userAgent };
+  const r = { frames: s.length, median: at(.5), p95: at(.95), p99: at(.99), worst: +s[s.length - 1].toFixed(1), slow: slow.slice(0, 40), screen: [innerWidth, innerHeight, devicePixelRatio], loaded: phone.loaded, agent: navigator.userAgent, sound: [band.ac.outputLatency, band.ac.baseLatency].map(x => Math.round((x || 0) * 1000)), timing: Math.round(offset * 1000) };
   if (/^(192\.168|10\.|localhost)/.test(location.hostname)) fetch('report', { method: 'POST', body: JSON.stringify(r) }).catch(() => {});
   // on the real site nothing can be sent back, so the numbers go on screen for a screenshot (tap to close)
   const box = document.createElement('pre'); box.style.cssText = 'position:fixed;left:8px;top:8px;z-index:9999;margin:0;padding:8px 10px;max-width:calc(100% - 16px);white-space:pre-wrap;font:12px/1.35 monospace;color:#fff;background:rgba(0,0,0,.82);border-radius:8px';
-  box.textContent = `Test report (tap to close)\nloaded in ${r.loaded} s\nframes ${r.frames}, median ${r.median} ms, p95 ${r.p95}, p99 ${r.p99}, worst ${r.worst}\nslow frames: ${r.slow.length} ${r.slow.slice(0, 8).map(x => x[0] + 's ' + x[1] + 'ms').join(', ')}\nscreen ${r.screen.join(' x ')}\n${r.agent}`;
+  box.textContent = `Test report (tap to close)\nloaded in ${r.loaded} s\nframes ${r.frames}, median ${r.median} ms, p95 ${r.p95}, p99 ${r.p99}, worst ${r.worst}\nslow frames: ${r.slow.length} ${r.slow.slice(0, 8).map(x => x[0] + 's ' + x[1] + 'ms').join(', ')}\nsound delay from browser: output ${r.sound[0]} ms, base ${r.sound[1]} ms; timing ${r.timing} ms\nscreen ${r.screen.join(' x ')}\n${r.agent}`;
   box.onclick = () => box.remove(); document.body.append(box);
 }
 requestAnimationFrame(function frame(t) { const gap = t - last, dt = Math.min(.05, Math.max(0, gap / 1000)); if (phone) { if (!phone.loaded && scene.loaded) phone.loaded = (performance.now() / 1000).toFixed(1); if (mode === 'play' && gap < 250) phone.gaps.push(gap); if (mode === 'over' && !phone.sent && phone.gaps.length > 100) report(); } if (gap > 40 && mode === 'play') slow.push([+now.toFixed(1), Math.round(gap), Math.round(work)]); last = t; if (mode === 'play' && gap < 250) scene.pace(gap); const t0 = performance.now(); tick(dt); work = performance.now() - t0; requestAnimationFrame(frame); });
-if (params.has('debug')) window.SOI = { seek(t) { for (const n of round.notes) if (n.t < t) { n.state = 2; n.done = true; } band.t0 = band.ac.currentTime - t; band.next = Math.ceil(t / (BEAT / 4)); now = t; for (let i = 0; i < ORDERS.length; i++) tell(round.advance(Math.min(t, (LEAD_IN + i * 8) * BAR + .1))); }, press, release, get lesson() { return lesson; }, taps: () => taps, offset: () => offset, state: () => ({ mode, level: round.level, now, slow, score: round.score, combo: round.combo, maxCombo: round.maxCombo, counts: round.counts, crowd: round.crowd, order: round.order, stars: round.stars, mood: round.mood, errs: round.errs, playing: round.playing, strikes: round.strikes }), scene, get band() { return band; } };
+if (params.has('debug')) window.SOI = { syncTap, get sync() { return sync; }, seek(t) { for (const n of round.notes) if (n.t < t) { n.state = 2; n.done = true; } band.t0 = band.ac.currentTime - t; band.next = Math.ceil(t / (BEAT / 4)); now = t; for (let i = 0; i < ORDERS.length; i++) tell(round.advance(Math.min(t, (LEAD_IN + i * 8) * BAR + .1))); }, press, release, get lesson() { return lesson; }, taps: () => taps, offset: () => offset, state: () => ({ mode, level: round.level, now, slow, score: round.score, combo: round.combo, maxCombo: round.maxCombo, counts: round.counts, crowd: round.crowd, order: round.order, stars: round.stars, mood: round.mood, errs: round.errs, playing: round.playing, strikes: round.strikes }), scene, get band() { return band; } };

@@ -128,8 +128,8 @@ export class Scene {
     this.st.forEach((st, i) => { const ring = (a, b, o) => { const r = mesh(new THREE.RingGeometry(a, b, 56), new THREE.MeshBasicMaterial({ color: LANE_COLORS[i], transparent: true, opacity: o, depthWrite: false, toneMapped: false }), X[i], TOP + .014, .12); r.rotation.x = -Math.PI / 2; this.s.add(r); return r; }; st.base = ring(.8, .84, .55); st.base.visible = false; }); // the rim line below does this job now; two sets of circles read as noise
     // when to press: a thin line lying on each station's rim, and one ring per falling food that shrinks onto it at the moment to press.
     // Flat on the rim (not facing the camera) so they read as the mortar's mouth and never cover the cooks or the food (a player found upright ones too heavy).
-    const flat = { transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }, aimGeo = new THREE.RingGeometry(.96, 1, 64), closeGeo = new THREE.RingGeometry(.95, 1, 64);
-    this.laneCol = LANE_COLORS.map(c => new THREE.Color(c));
+    const flat = { transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }, aimGeo = new THREE.RingGeometry(.95, 1, 64), closeGeo = new THREE.RingGeometry(.9, 1, 64); // the closing ring twice as thick as before: a phone player found the meeting hard to judge
+    this.laneCol = LANE_COLORS.map(c => new THREE.Color(c)); this.cream = new THREE.Color('#fff6e0');
     this.aim = AIM.map(([y, r], i) => { const m = new THREE.Mesh(aimGeo, new THREE.MeshBasicMaterial({ color: '#fff6e0', opacity: .3, ...flat })); m.position.set(X[i], y, .05); m.rotation.x = -Math.PI / 2; m.scale.setScalar(r); m.userData.r = r; m.renderOrder = 20; this.s.add(m); return m; });
     this.closing = Array.from({ length: 16 }, () => { const m = new THREE.Mesh(closeGeo, new THREE.MeshBasicMaterial({ ...flat })); m.rotation.x = -Math.PI / 2; m.renderOrder = 21; m.visible = false; this.s.add(m); return m; });
   }
@@ -368,14 +368,15 @@ export class Scene {
       const k = 1 - (n.t - now) / FLIGHT; this.path(g.position, n.lane, n.t - now, u.from.x);
       g.rotation.set(n.lane === 2 ? 0 : k * u.spin, k * u.spin, 0); g.scale.setScalar(Math.min(1, k * 5) * 1.12);
     }
-    let ci = 0; const CLOSE = BEAT * 2, soon = [0, 0, 0];
+    let ci = 0; const CLOSE = BEAT * 2, soon = [0, 0, 0], flash = [0, 0, 0];
     if (st.live) for (const n of st.notes) {
-      const left = n.t - now; if (left > CLOSE || n.state || left < 0 || ci >= this.closing.length) continue;
+      const left = n.t - now; if (left <= 0 && left > -.16) flash[n.lane] = Math.max(flash[n.lane], 1 + left / .16); // the rim lights up at the exact moment, hit or not, so the beat has one clear mark
+      if (left > CLOSE || n.state || left < 0 || ci >= this.closing.length) continue;
       const c = this.closing[ci++], k = left / CLOSE, a = this.aim[n.lane]; c.visible = true; c.position.copy(a.position);
       c.scale.setScalar(a.userData.r * (1 + k * .9)); c.material.color.copy(this.laneCol[n.lane]); c.material.opacity = Math.min(1, (1 - k) * 2.2); soon[n.lane] = Math.max(soon[n.lane], 1 - k);
     }
     while (ci < this.closing.length) this.closing[ci++].visible = false;
-    this.aim.forEach((a, i) => { a.material.opacity = .4 + soon[i] * .45 + this.st[i].hit * .15; a.scale.setScalar(a.userData.r * (1 + this.st[i].hit * .12)); });
+    this.aim.forEach((a, i) => { const f = flash[i] * flash[i]; a.material.opacity = Math.min(1, .4 + soon[i] * .45 + this.st[i].hit * .15 + f * .6); a.material.color.copy(this.cream).lerp(this.laneCol[i], f); a.scale.setScalar(a.userData.r * (1 + this.st[i].hit * .12 + f * .07)); });
     let ti = 0; // noodles trailing behind a hold drop into the wok one by one
     if (st.live) for (const n of st.notes) if (n.len && n.state >= 0 && !n.broke && !n.done) for (let t = n.t + STEP / 2; t < n.t + n.len; t += STEP / 2) { const left = t - now; if (left < 0 || left > FLIGHT || ti >= this.tail.length) continue; const q = this.tail[ti++]; q.visible = true; this.path(q.position, 1, left, 0); q.rotation.set(t * 9, t * 5, 0); }
     while (ti < this.tail.length) this.tail[ti++].visible = false; this.tailS.flush();
