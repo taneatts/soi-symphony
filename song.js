@@ -91,7 +91,7 @@ export class Band {
     this.out.connect(comp).connect(lim).connect(ac.destination);
     // The backing closes up behind a low-pass when the cook falls apart.
     this.tone = ac.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.frequency.value = 16000;
-    this.stage = ac.createGain(); this.stage.gain.value = .6; this.dim = ac.createBiquadFilter(); this.dim.type = 'lowpass'; this.dim.frequency.value = 18000; this.tone.connect(this.stage).connect(this.dim).connect(this.out); // dim: the band muffled while the power is out // the band starts small and grows
+    this.stage = ac.createGain(); this.stage.gain.value = .6; this.dim = ac.createBiquadFilter(); this.dim.type = 'lowpass'; this.dim.frequency.value = 18000; this.duck = ac.createGain(); this.tone.connect(this.stage).connect(this.dim).connect(this.duck).connect(this.out); // dim: the band muffled while the power is out // the band starts small and grows
     this.playing = [];
     this.cook = ac.createGain(); this.cook.gain.value = 1; this.cook.connect(this.out);
     const ir = ac.createBuffer(2, ac.sampleRate * 1.1, ac.sampleRate);
@@ -152,11 +152,13 @@ export class Band {
     const rain = oi === 3, quiet = rain && bi < 4, full = oi >= 4, fill = bi === 7 && s >= 12 && oi < 5;
     if (s === 0 && (bi === 0 || bi === 4)) this.cook.gain.setTargetAtTime([1, 1.1, 1.4, 1.3, 1.5, 1.6][oi], t, .5);
     if (s === 0 && (bi === 0 || bi === 4)) this.stage.gain.setTargetAtTime(quiet ? .55 : STAGE[oi], t, .5);
-    if (!quiet) { if (s === 0 || s === 8 || (oi >= 2 && s === 6) || (full && s === 14)) this.kick(t); if (oi >= 2 && (s === 4 || s === 12)) this.clap(t); }
+    if (full) this.drive(s, bi, t, root, oi === ORDERS.length && bi === 7);
+    else {
+    if (!quiet) { if (s === 0 || s === 8 || (oi >= 2 && s === 6)) this.kick(t); if (oi >= 2 && (s === 4 || s === 12)) this.clap(t); }
     if (!quiet || s % 4 === 2) if (s % 2 === 0) this.hiss('highpass', 7500, 1, t, s % 4 === 2 ? .07 : .03, s % 4 === 2 ? .2 : .1);
-    if (full && s % 2) this.hiss('highpass', 9000, 1, t, .02, .06);
     if (fill && !quiet) this.osc('sine', 260 - (s - 12) * 35, t, .12, .28, this.tone, 110);
     if (oi >= 1 && !quiet && !this.playing[2] && s % 8 === 0) this.bass(hz(root - 24), t, .3);
+    }
     if (oi >= 2) { if (rain) { if (s === 0) this.khaen([root, root + 7, root + 12], t, BAR * .96, .035); } else if (s % 8 === 4 || s % 8 === 7) this.khaen([root, root + 7, root + 12, root + 12 + third], t, .13, .04); }
     PARTS.forEach((p, who) => { const k = p.indexOf(s); if (this.playing[who] && k >= 0) this.neighbour(who, k, bi, t, quiet ? 1.3 : 2.1); });
     if (oi >= 4) this.lead(bi, s, t, this.band());
@@ -168,8 +170,7 @@ export class Band {
   // After the last bell the band keeps going while the soi dances: four on the floor, the neighbours who made it, and the tune.
   partyStep(k, t) {
     if (!this.partying) return; const s = k % 16, bi = Math.floor(k / 16) % 8, root = ROOTS[bi], third = THIRD[bi];
-    if (s % 4 === 0) this.kick(t); if (s === 4 || s === 12) this.clap(t); if (s % 2 === 0) this.hiss('highpass', 7500, 1, t, s % 4 === 2 ? .07 : .03, s % 4 === 2 ? .2 : .1);
-    if (!this.playing[2] && (s === 0 || s === 6 || s === 8 || s === 14)) this.bass(hz(root - 24), t, .22);
+    this.drive(s, bi, t, root, false);
     if (s % 8 === 4 || s % 8 === 7) this.khaen([root, root + 7, root + 12, root + 12 + third], t, .13, .04);
     PARTS.forEach((p, who) => { const j = p.indexOf(s); if (this.playing[who] && j >= 0) this.neighbour(who, j, bi, t, 2.1); });
     this.lead(bi, s, t, this.band());
@@ -188,6 +189,15 @@ export class Band {
   throat() { if (!this._t) { this._t = this.ac.createBiquadFilter(); this._t.type = 'bandpass'; this._t.frequency.value = 950; this._t.Q.value = 1.2; this._t.connect(this.tone); this._t.connect(this.send); } return this._t; }
   motor() { if (!this._m) { this._m = this.ac.createBiquadFilter(); this._m.type = 'lowpass'; this._m.frequency.value = 620; this._m.Q.value = 2; this._m.connect(this.tone); } return this._m; }
   kick(t) { this.osc('sine', 150, t, .24, .85, this.tone, 44); }
+  // The dance groove of the last order, the encore and the party (testers wanted it livelier): four on the floor straight to the mix,
+  // the rest of the band ducking under each kick, an open hat on the offbeat, a snare on the clap, an octave-bouncing bass, and a snare roll into each half.
+  drive(s, bi, t, root, last) {
+    if (s % 4 === 0) { this.osc('sine', 160, t, .26, .82, this.out, 42); this.osc('triangle', 2400, t, .012, .18, this.out); this.duck.gain.setValueAtTime(.5, t + .004); this.duck.gain.linearRampToValueAtTime(1, t + .2); }
+    if (s % 4 === 2) this.hiss('highpass', 7000, .9, t, .1, .26); else if (s % 2) this.hiss('highpass', 9000, 1, t, .025, .08); else this.hiss('highpass', 8000, 1, t, .03, .1);
+    if (s === 4 || s === 12) { this.clap(t); this.osc('triangle', 210, t, .11, .3, this.tone, 160); this.hiss('bandpass', 2600, .7, t, .16, .22); }
+    if (!this.playing[2] && s % 2 === 0) this.bass(hz(root - 24 + (s % 4 === 2 ? 12 : 0)), t, .13);
+    if (!last && ((bi === 3 && s >= 12) || (bi === 7 && s >= 8))) { const k = bi === 7 ? (s - 8) / 7 : (s - 12) / 3; this.hiss('bandpass', 1900, .8, t, .07, .1 + k * .25); this.osc('triangle', 200, t, .06, .08 + k * .16, this.tone, 170); }
+  }
   clap(t) { this.hiss('bandpass', 1500, .9, t, .13, .42); this.hiss('bandpass', 1800, 1, t + .012, .08, .3); }
   bass(f, t, d) { this.osc('triangle', f, t, d, .5); this.osc('square', f, t, d * .7, .07); }
   khaen(notes, t, d, v) { for (const n of notes) for (const c of [-.06, .06]) this.osc('sawtooth', hz(n + c), t, d, v * .5, this.khaenBus(), undefined, d > 1 ? .12 : .012); }

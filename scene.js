@@ -35,7 +35,12 @@ export class Scene {
     s.add(this.hemi = new THREE.HemisphereLight('#a9b0ff', '#8a4a58', 1.9));
     const key = this.key = new THREE.SpotLight('#ffd9a0', 90, 18, .95, .6, 1.6); key.position.set(0, 5.6, 2.6); key.target.position.set(0, .6, -.6); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -.0006; key.shadow.autoUpdate = false; this.shade = 0; this.shadeGap = 0; s.add(key, key.target);
     const back = new THREE.PointLight('#ff5fa2', 26, 14, 1.7); back.position.set(-6, 4.4, -7.5); s.add(back);
-    const back2 = new THREE.PointLight('#39d6ff', 26, 14, 1.7); back2.position.set(6, 4.4, -8); s.add(back2); this.backs = [back, back2];
+    const back2 = new THREE.PointLight('#39d6ff', 26, 14, 1.7); back2.position.set(6, 4.4, -8); s.add(back2); this.backs = [back, back2]; this.backCol = this.backs.map(l => l.color.clone());
+    { // party beams: four soft light cones sweeping up from behind the crowd in the dance parts, a new colour every beat
+      const gc = document.createElement('canvas'); gc.width = 4; gc.height = 64; const gk = gc.getContext('2d'), gg = gk.createLinearGradient(0, 0, 0, 64); gg.addColorStop(0, '#000'); gg.addColorStop(.75, '#fff'); gg.addColorStop(1, '#fff'); gk.fillStyle = gg; gk.fillRect(0, 0, 4, 64);
+      const geo = new THREE.CylinderGeometry(1.15, .1, 10, 20, 1, true); geo.translate(0, 5, 0); const fade = new THREE.CanvasTexture(gc);
+      this.beams = [-6.5, -2.4, 2.4, 6.5].map((x, i) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#fff', alphaMap: fade, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.position.set(x, .3, -9.6); m.visible = false; m.renderOrder = 5; s.add(m); return m; });
+    }
     this.bg0 = s.background.clone(); this.pipCam = new THREE.PerspectiveCamera(34, 1.5, .3, 40); this.pip = null; this.darkOn = false; this.darkT = 0; this.relit = 0; // the close-up of a neighbour who joins, and the power cut
     this.street(); this.cart(); this.settle(); this.stations(); this.rainFx(); this.crowdFx(); this.soiBand();
     this.food = new Map(); this.bits = []; this.kickAmt = 0; this.rain = 0; this.rainTo = 0;
@@ -432,7 +437,10 @@ s.base.material.opacity = .5 + s.hit * .5; s.base.scale.setScalar(1 + s.hit * .1
     this.darkT += dt; this.relit = Math.max(0, this.relit - dt * 1.4);
     const D = this.darkOn ? (this.darkT < .5 ? (Math.sin(this.darkT * 60) > .3 ? .25 : .95) : 1) : 0, lit = 1 - D, glow = this.relit * this.relit;
     this.hemi.intensity = (1.6 + warm * 1.1 - this.rain * .5) * (1 - D * .8) + glow * 1.2; this.key.intensity = (80 + pulse * 14) * (1 - D * .55) + glow * 70;
-    this.backs.forEach(l => { l.intensity = 26 * lit + glow * 40; });
+    const disco = !still && (st.party || (st.live && st.order >= ORDERS.length - 1 && now > 0)) ? 1 : 0; this.discoK = (this.discoK || 0) + (disco - (this.discoK || 0)) * Math.min(1, dt * 2);
+    if (disco && Math.floor(beat) !== this.lastBeat) { this.lastBeat = Math.floor(beat); this.kickAmt = Math.max(this.kickAmt, .55); }
+    this.beams.forEach((m, i) => { m.visible = this.discoK > .02; if (!m.visible) return; m.rotation.z = Math.sin(T * 1.3 + i * 1.7) * .55; m.rotation.x = .25 + Math.sin(T * .9 + i) * .12; m.material.opacity = this.discoK * (.13 + pulse * .13); m.material.color.setHSL(((Math.floor(beat) * .19 + i * .27) % 1 + 1) % 1, .9, .6); });
+    this.backs.forEach((l, i) => { l.intensity = 26 * lit + glow * 40 + this.discoK * (14 + pulse * 46); if (this.discoK > .01) l.color.setHSL(((Math.floor(beat) * .19 + i * .5) % 1 + 1) % 1, .85, .58); else l.color.copy(this.backCol[i]); });
     if (D || glow) { this.bulbs.forEach(m => { m.emissiveIntensity = m.emissiveIntensity * lit + glow * 5; }); for (const g of this.signs || []) g.material.opacity *= lit; if (D > .5) { this.lit.count = 0; this.dark.count = this.panes; } }
     this.s.background.copy(this.bg0).multiplyScalar(1 - D * .65);
     this.kickAmt = Math.max(0, this.kickAmt - dt * 7); const sway = still ? 0 : 1;
