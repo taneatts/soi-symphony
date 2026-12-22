@@ -1,5 +1,5 @@
 // Timing, judging, score and the on-screen text.
-import { Band, buildChart, ORDERS, LEAD_IN, BAR, BEAT, SONG_END } from './song.js';
+import { Band, buildChart, ORDERS, LEAD_IN, BAR, BEAT, SONG_END, DARK } from './song.js';
 import { Round, bias } from './rules.js';
 import { Lesson, LESSONS } from './learn.js';
 import { Scene, LANE_COLORS } from './scene.js';
@@ -216,6 +216,7 @@ function tick(dt) {
     tell(round.advance(now)); hud();
     const i = round.order, o = ORDERS[i], at = now / BAR - LEAD_IN, bar = Math.floor(at) - i * 8;
     if (o && bar !== tipAt) { tipAt = bar; if (o.tips[bar]) $('tip').textContent = o.tips[bar]; }
+    if (now >= DARK[0] && now < DARK[0] + .4 && !round.darkSaid) { round.darkSaid = true; banner('Power cut!', 'Cook by the glow of the rings'); }
     if (round.strikes > 3.2 && round.playing.some(Boolean)) { if (!warned) { warned = true; banner('Losing them...', 'Steady now', true); } } else if (round.strikes < 2) warned = false;
     band.mood(round.mood); $('bar').style.transform = `scaleX(${o ? Math.max(0, Math.min(1, at / 8 - i)) : i < 0 ? 0 : 1})`;
     wokLabel();
@@ -224,7 +225,7 @@ function tick(dt) {
   } else if (mode === 'title' || mode === 'over' || mode === 'ready' || mode === 'sync') { now += dt; if (mode === 'over' && band?.partying) band.pump(); }
   const was = mode === 'sync' ? sync?.back : mode, title = was === 'title' || was === 'ready', stopped = mode === 'pause' || mode === 'count';
   if (covered && !scene.ready && performance.now() - coverT0 < 30000) return; // nothing to see yet: leave the time to the loading
-  scene.update(now, stopped ? 0 : dt, { notes: round.notes, held: round.held, crowd: title ? 3 : round.crowd, rain: mode === 'play' && !!ORDERS[round.order]?.rain, mood: title ? .5 : round.mood, live: mode === 'play' || stopped, party: was === 'over', playing: title ? TITLE_BAND : round.playing, order: title ? -1 : round.order, cooked: round.order >= 0 && round.order < ORDERS.length ? round.points(round.order) : 0 });
+  scene.update(now, stopped ? 0 : dt, { notes: round.notes, held: round.held, crowd: title ? 3 : round.crowd, rain: mode === 'play' && !!ORDERS[round.order]?.rain, dark: (mode === 'play' || stopped) && !lesson && now >= DARK[0] && now < DARK[1], mood: title ? .5 : round.mood, live: mode === 'play' || stopped, party: was === 'over', playing: title ? TITLE_BAND : round.playing, order: title ? -1 : round.order, cooked: round.order >= 0 && round.order < ORDERS.length ? round.points(round.order) : 0 });
   if (covered && ++warm > 2) uncover(); // three frames drawn under the cover: shaders and pictures are on the card before anyone sees them
 }
 function wokLabel() {

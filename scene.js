@@ -35,7 +35,8 @@ export class Scene {
     s.add(this.hemi = new THREE.HemisphereLight('#a9b0ff', '#8a4a58', 1.9));
     const key = this.key = new THREE.SpotLight('#ffd9a0', 90, 18, .95, .6, 1.6); key.position.set(0, 5.6, 2.6); key.target.position.set(0, .6, -.6); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -.0006; key.shadow.autoUpdate = false; this.shade = 0; this.shadeGap = 0; s.add(key, key.target);
     const back = new THREE.PointLight('#ff5fa2', 26, 14, 1.7); back.position.set(-6, 4.4, -7.5); s.add(back);
-    const back2 = new THREE.PointLight('#39d6ff', 26, 14, 1.7); back2.position.set(6, 4.4, -8); s.add(back2);
+    const back2 = new THREE.PointLight('#39d6ff', 26, 14, 1.7); back2.position.set(6, 4.4, -8); s.add(back2); this.backs = [back, back2];
+    this.bg0 = s.background.clone(); this.pipCam = new THREE.PerspectiveCamera(34, 1.5, .3, 40); this.pip = null; this.darkOn = false; this.darkT = 0; this.relit = 0; // the close-up of a neighbour who joins, and the power cut
     this.street(); this.cart(); this.settle(); this.stations(); this.rainFx(); this.crowdFx(); this.soiBand();
     this.food = new Map(); this.bits = []; this.kickAmt = 0; this.rain = 0; this.rainTo = 0;
     const hc = document.createElement('canvas'); hc.width = hc.height = 64; const hk = hc.getContext('2d'), hg = hk.createRadialGradient(32, 32, 8, 32, 32, 31); hg.addColorStop(0, '#fff'); hg.addColorStop(.55, '#ffffffb0'); hg.addColorStop(1, '#fff0'); hk.fillStyle = hg; hk.fillRect(0, 0, 64, 64);
@@ -193,7 +194,22 @@ export class Scene {
     const map = new THREE.CanvasTexture(c); this.notesUp = Array.from({ length: 20 }, () => { const n = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false })); n.visible = false; n.userData.t = 9; this.s.add(n); return n; }); this.noteI = 0;
   }
   setDish(i) { this.cooking = i; const g = this.dishes[i]; if (g) { g.position.set(...PLATE); g.scale.setScalar(1); g.visible = true; g.userData.layers.forEach((l, j) => { l.userData.k = j ? 0 : 1; }); if (g.userData.final) g.userData.final.userData.k = 0; } }
-  serve(i, stars) { this.serving.push({ g: this.dishes[i], to: SEAT[i], t: 0, ok: stars > 0 }); }
+  serve(i, stars) { this.serving.push({ g: this.dishes[i], to: SEAT[i], t: 0, ok: stars > 0 }); if (stars > 0) this.spot(i); }
+  // A short close-up in a corner, like a TV insert, while the player keeps cooking: the dish lands in their hands and they start to play.
+  spot(i) { const n = this.band[i]; if (!n) return; this.pip = { i, t: 0, box: new THREE.Box3().setFromObject(n.g) }; /* the quick box: the exact one walks every skinned vertex and stalls a frame */ const el = document.getElementById('pip'); if (el) { el.querySelector('b').textContent = ORDERS[i]?.joins || ''; } }
+  drawPip(dt) {
+    const P = this.pip, el = document.getElementById('pip'); if (!P) return; P.t += dt; const DUR = 3.6;
+    if (P.t > DUR || !this.band[P.i].g.visible) { this.pip = null; el?.classList.remove('in'); return; }
+    const W = innerWidth, H = innerHeight, k = Math.min(1, P.t / .25, (DUR - P.t) / .2), e = 1 - Math.pow(1 - k, 3);
+    const w0 = Math.round(Math.min(440, W * (this.portrait ? .5 : .27))), h0 = Math.round(w0 * .66), w = Math.max(2, Math.round(w0 * e)), h = Math.max(2, Math.round(h0 * e));
+    const cx = W - 22 - w0 / 2, cy = (this.portrait ? Math.round(H * .3) : 104) + h0 / 2, x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
+    if (el) { el.classList.add('in'); el.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`; }
+    const b = P.box, c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3()), n = this.band[P.i].g.position, tall = Math.max(z.y, z.x * .8);
+    const aim = new THREE.Vector3(n.x, b.min.y + z.y * (P.i === 4 ? .62 : .74), n.z), D = tall * .64 + .45, side = P.i === 4 ? 0 : -Math.sign(n.x || 1) * .32, drift = P.t * .05; // close, from behind the counter, so the stations never block the face
+    this.pipCam.aspect = w0 / h0; this.pipCam.updateProjectionMatrix();
+    this.pipCam.position.set(aim.x + side * D + drift * Math.sign(side || 1), aim.y + .18, aim.z + D * .95 - drift); this.pipCam.lookAt(aim);
+    const r = this.r; r.setScissorTest(true); r.setScissor(x, H - y - h, w, h); r.setViewport(x, H - y - h, w, h); r.render(this.s, this.pipCam); r.setScissorTest(false); r.setViewport(0, 0, W, H);
+  }
   neighbours(dt, beat, st) {
     const g = this.dishes[this.cooking];
     const done = g?.userData.final; if (done) { const u = done.userData; u.k += ((st.cooked > .68 ? 1 : 0) - u.k) * Math.min(1, dt * 9); done.visible = u.k > .4; done.scale.setScalar(u.k); } // the finished plate replaces the layers
@@ -411,13 +427,20 @@ s.base.material.opacity = .5 + s.hit * .5; s.base.scale.setScalar(1 + s.hit * .1
     const warm = Math.min(1, st.crowd / 24) * (1 - this.rain * .6);
     this.bulbs.forEach((m, i) => { m.emissiveIntensity = (.5 + warm * 2.4) * (i % 2 === Math.floor(beat) % 2 ? 1 + pulse * .7 : .8); }); this.lit.count = Math.min(this.panes, Math.ceil(warm * this.panes));
     for (const g of this.signs || []) { const u = g.userData, on = warm * this.signs.length > u.order + .5 ? 1 : 0; u.k = Math.max(0, Math.min(1, u.k + (on - u.k > 0 ? dt * 2 : -dt * 3))); g.visible = u.k > 0; if (!g.visible) continue; const flick = u.k < 1 && Math.sin(T * 47 + u.order * 3) > .2 ? .25 : 1; g.material.opacity = u.k * flick * (still ? 1 : .8 + (u.order % 2 === Math.floor(beat) % 2 ? pulse * .2 : 0)) * (1 - this.rain * .2); } this.dark.count = this.panes - this.lit.count;
-    this.hemi.intensity = 1.6 + warm * 1.1 - this.rain * .5; this.key.intensity = 80 + pulse * 14;
+    // The power cut (last bar of the rain): the lights flicker out, only the cart lamp and the rings glow; on the next order everything slams back on.
+    if (st.dark && !this.darkOn) { this.darkOn = true; this.darkT = 0; } else if (!st.dark && this.darkOn) { this.darkOn = false; this.relit = 1; this.kickAmt = 1; }
+    this.darkT += dt; this.relit = Math.max(0, this.relit - dt * 1.4);
+    const D = this.darkOn ? (this.darkT < .5 ? (Math.sin(this.darkT * 60) > .3 ? .25 : .95) : 1) : 0, lit = 1 - D, glow = this.relit * this.relit;
+    this.hemi.intensity = (1.6 + warm * 1.1 - this.rain * .5) * (1 - D * .8) + glow * 1.2; this.key.intensity = (80 + pulse * 14) * (1 - D * .55) + glow * 70;
+    this.backs.forEach(l => { l.intensity = 26 * lit + glow * 40; });
+    if (D || glow) { this.bulbs.forEach(m => { m.emissiveIntensity = m.emissiveIntensity * lit + glow * 5; }); for (const g of this.signs || []) g.material.opacity *= lit; if (D > .5) { this.lit.count = 0; this.dark.count = this.panes; } }
+    this.s.background.copy(this.bg0).multiplyScalar(1 - D * .65);
     this.kickAmt = Math.max(0, this.kickAmt - dt * 7); const sway = still ? 0 : 1;
     // at the street party the camera rises and steps back over the cart, so the whole dancing soi shows instead of a row of heads behind the band
     this.partyK = st.party && !still ? Math.min(1, (this.partyK || 0) + dt / 2.6) : 0; const pk = this.partyK * this.partyK * (3 - 2 * this.partyK);
     this.cam.position.copy(this.base).addScaledVector(this.partyMove, pk); this.cam.position.x += Math.sin(T * .35) * .16 * sway; this.cam.position.y += -this.kickAmt * .035 * sway; this.cam.lookAt(LOOK.lerpVectors(this.look, this.partyLook, pk));
     if (T - this.shade > this.shadeGap) { this.shade = T; this.key.shadow.needsUpdate = true; }
-    this.r.render(this.s, this.cam);
+    this.r.render(this.s, this.cam); this.drawPip(dt);
   }
   photo() { // the street as it is now, without the score card on top, for the end-of-song photo
     const src = this.r.domElement, tall = src.height > src.width, w = tall ? 720 : 1280, h = tall ? 1280 : 720, c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -425,5 +448,5 @@ s.base.material.opacity = .5 + s.hit * .5; s.base.scale.setScalar(1 + s.hit * .1
     return c;
   }
   vanish(notes) { for (const n of notes) { const g = this.food.get(n); if (g) { this.drop(g); this.food.delete(n); } } }
-  clear() { this.festK = 0; for (const g of this.food.values()) this.drop(g); this.food.clear(); this.people.forEach(g => { g.userData.k = 0; }); this.serving.length = 0; this.cooking = -1; this.dishes.forEach(g => { g.visible = false; }); this.band.forEach(n => { n.k = 0; }); this.notesUp.forEach(s => { s.visible = false; }); }
+  clear() { this.pip = null; document.getElementById('pip')?.classList.remove('in'); this.festK = 0; for (const g of this.food.values()) this.drop(g); this.food.clear(); this.people.forEach(g => { g.userData.k = 0; }); this.serving.length = 0; this.cooking = -1; this.dishes.forEach(g => { g.visible = false; }); this.band.forEach(n => { n.k = 0; }); this.notesUp.forEach(s => { s.visible = false; }); }
 }

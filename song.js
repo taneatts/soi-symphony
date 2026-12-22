@@ -25,6 +25,8 @@ export const ORDERS = [
 export const ENCORE = ['X.......X.......', 'H-----------X...', 'K.K.W.W.K.K.B...', 'H-----------....'];
 export const TOTAL_BARS = LEAD_IN + ORDERS.length * 8 + ENCORE.length;
 export const FINAL_HIT = TOTAL_BARS * BAR;   // one last bell
+const RAINY = ORDERS.findIndex(o => o.rain);
+export const DARK = [(LEAD_IN + RAINY * 8 + 7) * BAR, (LEAD_IN + RAINY * 8 + 8) * BAR]; // the power cut: the last bar of the rain, cooked in the dark
 export const SONG_END = FINAL_HIT + BAR * 1.5;
 
 // When each neighbour sounds inside a bar, in sixteenths. The scene moves them on the same steps.
@@ -89,7 +91,7 @@ export class Band {
     this.out.connect(comp).connect(lim).connect(ac.destination);
     // The backing closes up behind a low-pass when the cook falls apart.
     this.tone = ac.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.frequency.value = 16000;
-    this.stage = ac.createGain(); this.stage.gain.value = .6; this.tone.connect(this.stage).connect(this.out); // the band starts small and grows
+    this.stage = ac.createGain(); this.stage.gain.value = .6; this.dim = ac.createBiquadFilter(); this.dim.type = 'lowpass'; this.dim.frequency.value = 18000; this.tone.connect(this.stage).connect(this.dim).connect(this.out); // dim: the band muffled while the power is out // the band starts small and grows
     this.playing = [];
     this.cook = ac.createGain(); this.cook.gain.value = 1; this.cook.connect(this.out);
     const ir = ac.createBuffer(2, ac.sampleRate * 1.1, ac.sampleRate);
@@ -119,12 +121,15 @@ export class Band {
     if (lane === 1) { this.osc('triangle', f * 2, t, .34, .32 * v, d); this.osc('square', f * 5.42, t, .12, .05 * v, d); this.hiss('highpass', 3600, .6, t, .34, .34 * v, d, 7000); }
     if (lane === 2) for (const [m, a, l] of [[2, .3, 1.1], [5.4, .12, .6], [8.9, .05, .3]]) this.osc('sine', f * m, t, l, a * v, d);
   }
-  // A held wok: sizzle and a slow rise until it is let go.
+  // A held wok: a soft sizzle bed, oil crackling over it and a slow rise until it is let go.
+  // Kept low and narrow: a steady wide hiss here sat on the hats, claps and phin and covered the whole band (a tester's note).
   sustain(f, len, t = this.ac.currentTime) {
     const ac = this.ac, g = ac.createGain(), s = ac.createBufferSource(), b = ac.createBiquadFilter(), o = ac.createOscillator(), og = ac.createGain();
-    s.buffer = this.noise; s.loop = true; b.type = 'bandpass'; b.Q.value = .7; b.frequency.setValueAtTime(2400, t); b.frequency.linearRampToValueAtTime(6200, t + len);
-    o.type = 'triangle'; o.frequency.value = f * 2; og.gain.setValueAtTime(.04, t); og.gain.linearRampToValueAtTime(.2, t + len);
-    g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.42, t + .08); s.connect(b).connect(g); o.connect(og).connect(g); g.connect(this.cook); s.start(t); o.start(t);
+    s.buffer = this.noise; s.loop = true; b.type = 'bandpass'; b.Q.value = 1.6; b.frequency.setValueAtTime(3800, t); b.frequency.linearRampToValueAtTime(5600, t + len);
+    o.type = 'triangle'; o.frequency.value = f * 2; og.gain.setValueAtTime(.02, t); og.gain.linearRampToValueAtTime(.08, t + len);
+    const bed = ac.createGain(); bed.gain.value = .12; s.connect(b).connect(bed).connect(g); o.connect(og).connect(g);
+    for (let k = t + .03; k < t + len + .6; k += .035 + Math.random() * .07) this.hiss('bandpass', 2600 + Math.random() * 3800, 3, k, .012 + Math.random() * .016, .12 + Math.random() * .18, g);
+    g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(1, t + .06); g.connect(this.cook); s.start(t); o.start(t);
     const stop = at => { g.gain.cancelScheduledValues(at); g.gain.setTargetAtTime(0, at, .03); s.stop(at + .25); o.stop(at + .25); }; return stop;
   }
   flare(f, t = this.ac.currentTime) { this.hiss('highpass', 3000, .6, t, .5, .4, this.cook, 9000); this.osc('triangle', f * 4, t, .4, .22, this.cook); }
@@ -139,6 +144,11 @@ export class Band {
     if (bar > TOTAL_BARS) return;
     if (bar === TOTAL_BARS) { if (s === 0) { this.kick(t); this.khaen([0, 7, 12, 15, 19], t, BAR * 1.2, .07); this.osc('sine', hz(-24), t, 1.6, .5); if (this.playing[4]) this.bark(t + BEAT * 2, 1.15); } return; }
     if (oi < 0) { if (s % 4 === 0) this.hiss('highpass', 6000, 1, t, .05, s === 0 ? .3 : .16); if (bar === LEAD_IN - 1 && s % 4 === 0) this.osc('triangle', s === 12 ? 1320 : 880, t, .07, .2); return; }
+    if (oi === RAINY && bi === 7) { // power cut: the band drops away behind a muffle, a hum dies, then a riser brings the lights back
+      if (s === 0) { this.dim.frequency.cancelScheduledValues(t); this.dim.frequency.setValueAtTime(18000, t); this.dim.frequency.exponentialRampToValueAtTime(420, t + .35); this.osc('sawtooth', 120, t, .7, .22, this.out, 30); this.osc('sine', 60, t, .9, .3, this.out, 25); }
+      if (s === 8) { this.hiss('highpass', 400, .8, t, BEAT * 2, .05, this.out, 9000); for (let j = 0; j < 8; j++) this.osc('triangle', 300 * Math.pow(2, j / 4), t + j * STEP, STEP * .9, .05 + j * .012, this.out); }
+    }
+    if (oi === RAINY + 1 && bi === 0 && s === 0) { this.dim.frequency.cancelScheduledValues(t); this.dim.frequency.setValueAtTime(420, t); this.dim.frequency.exponentialRampToValueAtTime(18000, t + .05); this.hiss('highpass', 2500, .5, t, 1.6, .5, this.out, 6000); this.osc('sine', 110, t, .5, .7, this.out, 40); }
     const rain = oi === 3, quiet = rain && bi < 4, full = oi >= 4, fill = bi === 7 && s >= 12 && oi < 5;
     if (s === 0 && (bi === 0 || bi === 4)) this.cook.gain.setTargetAtTime([1, 1.1, 1.4, 1.3, 1.5, 1.6][oi], t, .5);
     if (s === 0 && (bi === 0 || bi === 4)) this.stage.gain.setTargetAtTime(quiet ? .55 : STAGE[oi], t, .5);
@@ -183,7 +193,7 @@ export class Band {
   khaen(notes, t, d, v) { for (const n of notes) for (const c of [-.06, .06]) this.osc('sawtooth', hz(n + c), t, d, v * .5, this.khaenBus(), undefined, d > 1 ? .12 : .012); }
   khaenBus() { if (!this._k) { this._k = this.ac.createBiquadFilter(); this._k.type = 'bandpass'; this._k.frequency.value = 1500; this._k.Q.value = .6; this._k.connect(this.tone); this._k.connect(this.send); } return this._k; }
 
-  start(practice = false) { this.practice = practice; this.partying = false; clearTimeout(this.fadeT); this.out.gain.cancelScheduledValues(0); this.out.gain.value = .62; this.stage.gain.cancelScheduledValues(0); this.stage.gain.value = STAGE[0]; this.cook.gain.cancelScheduledValues(0); this.cook.gain.value = 1; this.t0 = this.ac.currentTime + .25; this.next = 0; }
+  start(practice = false) { this.practice = practice; this.partying = false; this.dim.frequency.cancelScheduledValues(0); this.dim.frequency.value = 18000; clearTimeout(this.fadeT); this.out.gain.cancelScheduledValues(0); this.out.gain.value = .62; this.stage.gain.cancelScheduledValues(0); this.stage.gain.value = STAGE[0]; this.cook.gain.cancelScheduledValues(0); this.cook.gain.value = 1; this.t0 = this.ac.currentTime + .25; this.next = 0; }
   // Queue everything that falls in the next stretch of time.
   pump(ahead = .18) { const now = this.ac.currentTime; while (this.t0 + this.next * STEP < now + ahead) { const t = this.t0 + this.next * STEP; if (t > now - .02) this.step(this.next, Math.max(t, now)); this.next++; } }
   mood(m) { this.tone.frequency.setTargetAtTime(m > .5 ? 16000 : 500 + m * 5000, this.ac.currentTime, .25); }
