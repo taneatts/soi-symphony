@@ -222,7 +222,7 @@ export class Scene {
     const aim = new THREE.Vector3(n.x, b.min.y + z.y * (P.i === 4 ? .62 : .74), n.z), D = tall * .64 + .45, side = P.i === 4 ? 0 : -Math.sign(n.x || 1) * .32, drift = P.t * .05; // close, from behind the counter, so the stations never block the face
     this.pipCam.aspect = w0 / h0; this.pipCam.fov = 2 * Math.atan(.306 * Math.max(1, 1.08 * h0 / w0)) * 180 / Math.PI; this.pipCam.updateProjectionMatrix(); // a tall card sees more body, so the face still fits across
     this.pipCam.position.set(aim.x + side * D + drift * Math.sign(side || 1), aim.y + .18, aim.z + D * .95 - drift); this.pipCam.lookAt(aim);
-    const r = this.r; r.setScissorTest(true); r.setScissor(x, H - y - h, w, h); r.setViewport(x, H - y - h, w, h); r.render(this.s, this.pipCam); r.setScissorTest(false); r.setViewport(0, 0, W, H);
+    const r = this.r; r.setScissorTest(true); r.setScissor(x, H - y - h, w, h); r.setViewport(x, H - y - h, w, h); const dishes = this.serving.filter(d => d.g.visible); dishes.forEach(d => { d.g.visible = false; }); /* the dish on its way would fly across the face */ r.render(this.s, this.pipCam); dishes.forEach(d => { d.g.visible = true; }); r.setScissorTest(false); r.setViewport(0, 0, W, H);
   }
   neighbours(dt, beat, st) {
     const g = this.dishes[this.cooking];
