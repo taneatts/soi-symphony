@@ -22,15 +22,20 @@
 <button id="skip">Skip practice</button>
 <button id="fixToast" class="fix" hidden></button>
 <div id="count" role="status"></div>
+<div id="bars" aria-hidden="true"><i></i><i></i></div>
+<div id="tale" role="status"><b id="taleWho"></b><p id="taleSay"></p></div>
+<button id="skipTale">Skip</button>
 <div id="keys" aria-hidden="true"><div class="key"><kbd>&larr;</kbd>Pound</div><div class="key"><kbd>&darr;</kbd><span id="wokKey">Toss</span></div><div class="key"><kbd>&rarr;</kbd>Ring</div></div>
 
 <main id="titleScreen" class="screen">
   <h1>Soi Symphony</h1>
-  <p>One cart on an empty street. Cook on the beat. Every dish you serve wins a neighbour, and every neighbour brings a sound.</p>
-  <button id="go" class="cta">Open the cart</button>
-  <fieldset class="level"><legend class="sr">Difficulty</legend><label><input type="radio" name="l1" value="easy"><span>Easy</span></label><label><input type="radio" name="l1" value="normal"><span>Normal</span></label></fieldset>
+  <p id="about">Grandpa&rsquo;s old cart on an empty street. Cook on the beat. Every dish you serve wins a neighbour, and every neighbour brings a sound.</p>
+  <fieldset class="stage pick"><legend class="sr">Night</legend><label><input type="radio" name="s1" value="0"><span>The Soi</span></label><label><input type="radio" name="s1" value="1"><span>The Temple Fair</span></label></fieldset>
+  <div class="row"><button id="go" class="cta">Open the cart</button><span id="bestLine"></span></div>
+  <fieldset class="level pick"><legend class="sr">Difficulty</legend><label><input type="radio" name="l1" value="easy"><span>Easy</span></label><label><input type="radio" name="l1" value="normal"><span>Normal</span></label></fieldset>
   <p class="how"><span class="onkeys">Press <kbd>&larr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd> when the ring closes on the circle.</span><span class="ontouch">Tap left, middle or right when the ring closes on the circle.</span></p>
   <div class="links"><button id="practice" class="plain">Practice the moves</button><button class="plain syncBtn">Sound check</button></div>
+  <button id="reload" class="plain" hidden>Some of the street did not load. Load again</button>
 </main>
 
 <section id="syncScreen" class="screen">
@@ -45,7 +50,7 @@
 <section id="readyScreen" class="screen">
   <h2>You can cook!</h2>
   <p>Easy has fewer notes and kinder timing. Normal is the full song.</p>
-  <fieldset class="level"><legend class="sr">Difficulty</legend><label><input type="radio" name="l2" value="easy"><span>Easy</span></label><label><input type="radio" name="l2" value="normal"><span>Normal</span></label></fieldset>
+  <fieldset class="level pick"><legend class="sr">Difficulty</legend><label><input type="radio" name="l2" value="easy"><span>Easy</span></label><label><input type="radio" name="l2" value="normal"><span>Normal</span></label></fieldset>
   <button class="fix" hidden></button><p class="fixed" role="status"></p>
   <button id="readyGo" class="cta">Open the cart</button>
   <p class="how">First time on this phone or with these headphones? <button class="plain syncBtn">Sound check</button> (15 seconds)</p>
@@ -68,9 +73,9 @@
   <dl><div><dt>Accuracy</dt><dd id="endAcc"></dd></div><div><dt>Best combo</dt><dd id="endCombo"></dd></div><div><dt>Neighbours playing</dt><dd id="endCrowd"></dd></div></dl>
   <ul id="endList"></ul>
   <button class="fix" hidden></button><p class="fixed" role="status"></p>
-  <fieldset class="level"><legend class="sr">Difficulty</legend><label><input type="radio" name="l3" value="easy"><span>Easy</span></label><label><input type="radio" name="l3" value="normal"><span>Normal</span></label></fieldset>
+  <fieldset class="level pick"><legend class="sr">Difficulty</legend><label><input type="radio" name="l3" value="easy"><span>Easy</span></label><label><input type="radio" name="l3" value="normal"><span>Normal</span></label></fieldset>
   <button id="again" class="cta">Cook again</button>
-  <div class="links"><button id="photo" class="plain" aria-live="polite">Save a photo</button><button id="practice2" class="plain">Practice the moves</button><button class="plain syncBtn">Sound check</button></div>
+  <div class="links"><button id="other" class="plain">Cook this night again</button><button id="photo" class="plain" aria-live="polite">Save a photo</button><button id="practice2" class="plain">Practice the moves</button><button class="plain syncBtn">Sound check</button></div>
 </section>
 <div id="pip" aria-hidden="true"><span>LIVE</span></div>
 <div id="loading"><h1>Soi Symphony</h1><p id="loadSays" role="status">Setting up the cart</p><div class="bar"><b id="loadBar"></b></div><span class="dots" aria-hidden="true"><s></s><s></s><s></s></span></div>

@@ -26,8 +26,15 @@ const DISHES = [
   [plate('#fbeedd', '#e8404f'), strands(16, .24, .11, '#eeb765', .024), [shrimp(-.12, .25, .12, 0), shrimp(.14, .25, .05, 2), shrimp(0, .26, -.14, 4)], [[cyl(.12, .12, .02), '#fff', [.02, .28, .02]], [ball(.05), '#ffb300', [.02, .3, .02]], lime(.3, .14, .22), ...spread(6, .3, (x, z) => [box(.015, .015, .16), '#59b84a', [x, .27, z], [0, x * 9, 0]])]],
   [bowl('#2f6fc4', '#f4efe0'), [[cyl(.38, .38, .02, 28), '#7a3b1e', [0, .245, 0]]], strands(10, .2, .26, '#f3e3bd'), [...spread(5, .24, (x, z) => [ball(.07), '#9c5a3c', [x, .31, z]]), ...spread(8, .26, (x, z, i) => [box(.09, .012, .05), '#4fa83d', [x, .34, z], [0, i, .2]])]],
   [bowl('#c9ccd2', '#8e939c'), [[cyl(.38, .38, .02, 28), '#f0642a', [0, .245, 0]]], [shrimp(-.14, .28, .1, 0), shrimp(.15, .28, .04, 2), shrimp(0, .28, -.16, 4)], [...spread(5, .24, (x, z) => [ball(.065), '#efe3cf', [x, .28, z], [0, 0, 0], [1, .6, 1]]), ...spread(4, .28, (x, z, i) => [cone(.022, .16), '#d9202a', [x, .3, z], [flat, 0, i]]), lime(.2, .29, .2)]],
-  [[[cyl(.56, .52, .05, 32), '#d7b26a', [0, .025, 0]], [ring(.55, .03), '#a87a34', [0, .06, 0], [flat, 0, 0]]], [[ball(.2), '#fff', [0, .1, 0], [0, 0, 0], [1, .8, 1]], ...strands(8, .12, .1, '#eeb765').map(s => (s[2][0] -= .34, s))], [...spread(7, .13, (x, z, i) => [box(.16, .022, .026), i % 3 ? '#dff0b8' : '#ffa64d', [x + .34, .1 + i * .012, z], [0, i, 0]]), shrimp(-.34, .2, .02, 1)], [...[0, 1, 2].map(i => [cyl(.012, .012, .5, 6), '#d9a05f', [-.12 + i * .12, .12, .38], [0, 0, flat]]), ...spread(6, .12, (x, z) => [ball(.06), '#b4562f', [x * 1.6, .13, z * .6 + .38]]), lime(.1, .28, -.3), [cone(.04, .3), '#d9202a', [0, .3, 0], [0, 0, .3]]]]
+  [[[cyl(.56, .52, .05, 32), '#d7b26a', [0, .025, 0]], [ring(.55, .03), '#a87a34', [0, .06, 0], [flat, 0, 0]]], [[ball(.2), '#fff', [0, .1, 0], [0, 0, 0], [1, .8, 1]], ...strands(8, .12, .1, '#eeb765').map(s => (s[2][0] -= .34, s))], [...spread(7, .13, (x, z, i) => [box(.16, .022, .026), i % 3 ? '#dff0b8' : '#ffa64d', [x + .34, .1 + i * .012, z], [0, i, 0]]), shrimp(-.34, .2, .02, 1)], [...[0, 1, 2].map(i => [cyl(.012, .012, .5, 6), '#d9a05f', [-.12 + i * .12, .12, .38], [0, 0, flat]]), ...spread(6, .12, (x, z) => [ball(.06), '#b4562f', [x * 1.6, .13, z * .6 + .38]]), lime(.1, .28, -.3), [cone(.04, .3), '#d9202a', [0, .3, 0], [0, 0, .3]]]],
+  // the temple fair: pork skewers, grilled squid, banana roti, coconut cakes, a mountain of sausages
+  [plate(), [[box(.62, .02, .4), '#4c9a3a', [0, .085, 0], [0, .3, 0]]], [-.2, -.07, .07, .2].map(x => [box(.1, .09, .34), '#b0562a', [x, .14, 0], [0, .1, 0]]), [...[-.2, -.07, .07, .2].map(x => [cyl(.012, .012, .34, 6), '#d9b06a', [x, .13, .26], [flat, 0, 0]]), [ball(.11), '#fbf7ee', [.24, .17, -.2]]]],
+  [plate('#f7f3ea', '#e8404f'), [[pill(.12, .22), '#e79a5a', [-.13, .17, -.02], [flat, 0, .1]]], [[pill(.12, .22), '#e08a4a', [.12, .17, -.02], [flat, 0, -.1]]], [[cyl(.11, .08, .09), '#fff', [.27, .13, .2]], [cyl(.095, .095, .02), '#6fae3c', [.27, .18, .2]], ...[-.18, -.08, .07, .17].map(x => [pill(.028, .1), '#c9703a', [x, .11, .26], [flat, 0, 0]])]],
+  [plate('#f6a8c0', '#ec7fa2'), [[box(.5, .06, .5), '#e8b04c', [0, .1, 0]]], [[box(.5, .05, .5), '#f0c060', [0, .15, 0], [0, .08, 0]]], [...[[-.1, .1], [.12, -.08], [.02, .02]].map(([x, z]) => [cyl(.07, .07, .03), '#fff0b0', [x, .2, z]]), ...[-.14, 0, .14].map(z => [box(.42, .015, .03), '#fffdf6', [0, .19, z], [0, .5, 0]])]],
+  [[[cyl(.46, .4, .1, 28), '#33343c', [0, .05, 0]], [box(.16, .04, .1), '#33343c', [.5, .08, 0]], [box(.16, .04, .1), '#33343c', [-.5, .08, 0]]], [0, 1, 2].map(i => [ball(.11), '#fbf6ea', [Math.cos(i * 1.05) * .28, .11, Math.sin(i * 1.05) * .28], [0, 0, 0], [1, .6, 1]]), [3, 4, 5].map(i => [ball(.11), '#fbf6ea', [Math.cos(i * 1.05) * .28, .11, Math.sin(i * 1.05) * .28], [0, 0, 0], [1, .6, 1]]), [[ball(.11), '#fbf6ea', [0, .11, 0], [0, 0, 0], [1, .6, 1]], ...spread(8, .3, (x, z) => [ball(.022, 6, 5), '#59b84a', [x, .18, z]])]],
+  [[[cyl(.56, .52, .05, 32), '#d7b26a', [0, .025, 0]], [ring(.55, .03), '#a87a34', [0, .06, 0], [flat, 0, 0]]], spread(8, .36, (x, z) => [ball(.12), '#a5522a', [x, .13, z]]), spread(5, .22, (x, z) => [ball(.12), '#b45a2e', [x, .28, z]]), [[ball(.12), '#bf6434', [0, .43, 0]], [ball(.16), '#a8d06a', [.38, .15, .1]], ...[0, 1, 2].map(i => [cone(.028, .22), '#d9202a', [-.1 + i * .1, .1, .42], [flat, 0, 1.2]])]]
 ];
+export const saucer = () => solid([[cyl(.52, .34, .07, 28), '#f6a8c0', [0, -.045, 0]], [ring(.51, .02), '#ec7fa2', [0, -.008, 0], [flat, 0, 0]]]); // for a model that came without its plate
 export function dish(i) {
   const g = new THREE.Group(); g.userData.layers = DISHES[i].map(l => { const m = solid(l); g.add(m); return m; }); g.visible = false; return g;
 }
@@ -84,38 +91,34 @@ export const HELD = {
   khaen: () => solid([...Array.from({ length: 14 }, (_, i) => [cyl(.028, .028, 1.15 - Math.abs((i >> 1) - 3) * .09, 8), (i >> 1) % 2 ? '#c98f3f' : '#e0b060', [((i >> 1) - 3) * .062, 0, (i % 2) * .07]]), [box(.5, .11, .16), '#5a3018', [0, -.28, .035]]])
 };
 // The whole figure bounces like a toy; what it holds moves on its own.
-// A figure with bones (from Hyper3D rigging) also nods along, carries its instrument in its hand, and dances once the song is over.
-const DANCE = ['117', '140', null, '025', '003'], IDLE = [null, null, null, null, '001']; // ends of the clip names: chicken wing, disco, -, happy idle, dog begging / dog sitting idle
+// A figure with bones (from Hyper3D rigging) nods along and leans its chest. At the party the whole band dances with the instruments in hand:
+// steps, hops and turns of the whole figure. The stock dance clips pulled these figures' arms and clothes out of shape (rigcheck.html), so they are not used here.
+const LOW = [0, 0, -1.15, .1]; // how far Grandpa's khaen turns and sinks when he is not playing
+const STEP_OUT = [.15, .13, .05, .1, .1], HOP = [.13, .12, .07, .06, .2], TURNS = [0, 1, null, null, 2]; // per neighbour: side step, hop, and which 4 beats of 12 they spin in (not the motorbike, and Grandpa needs his breath)
 export function modelled(who, g, body, held, hand) {
-  g.clear(); g.add(body); let at = hand;
-  const clips = body.userData.clips || [], bones = {}; body.traverse(o => { if (o.isBone) bones[o.name] = o; });
-  const rig = clips.length > 0, mix = rig ? new THREE.AnimationMixer(body) : null, clip = id => id && clips.find(c => c.name.endsWith(id));
+  g.clear(); g.add(body); let at = hand; const bones = {}; body.traverse(o => { if (o.isBone) bones[o.name] = o; });
   if (held) {
     held.position.set(...hand); body.add(held);
     const hands = ['LeftHand', 'RightHand'].map(n => bones[n]).filter(Boolean);
-    if (rig && hands.length) { // hang it from the nearer hand, so it goes where the hand goes
+    if (hands.length) { // hang it from the nearer hand, so it goes where the hand goes
       body.updateMatrixWorld(true); const p = held.getWorldPosition(new THREE.Vector3()), d = h => h.getWorldPosition(new THREE.Vector3()).distanceTo(p), near = hands.sort((x, y) => d(x) - d(y))[0], pivot = new THREE.Group();
       pivot.position.set(...hand); body.add(pivot); near.attach(pivot); pivot.add(held); at = [0, 0, 0]; held.position.set(0, 0, 0);
     }
   }
-  const head = who < 4 && bones.Head, chest = bones.Spine1, rest = [head, chest].map(x => x && x.quaternion.clone()), q = new THREE.Quaternion(), e = new THREE.Euler();
-  const idle = mix && clip(IDLE[who]); if (idle) mix.clipAction(idle).play();
-  let dancing = null;
+  const head = bones.Head, chest = who < 4 && bones.Spine1, rest = [head, chest].map(x => x && x.quaternion.clone()), q = new THREE.Quaternion(), e = new THREE.Euler(), bend = (bone, r, x, y, z) => { if (bone) bone.quaternion.copy(r).multiply(q.setFromEuler(e.set(x, y, z))); };
+  let up = 0, jig = 0; // jig: 0 playing at the counter, 1 dancing
   return (hit, b, live, party = false, dt = 0) => {
-    if (mix) {
-      const want = party ? clip(DANCE[who]) || null : null;
-      if (want !== dancing) { if (dancing) mix.clipAction(dancing).fadeOut(.5); if (want) { mix.clipAction(want).reset().fadeIn(.5).play(); if (idle) mix.clipAction(idle).fadeOut(.5); } else if (idle) mix.clipAction(idle).reset().fadeIn(.5).play(); dancing = want; }
-      mix.update(dt);
-      if (!dancing && head) { const k = live ? Math.abs(Math.sin(b * Math.PI)) : 0; // nod on every beat, lean with the bar
-        head.quaternion.copy(rest[0]).multiply(q.setFromEuler(e.set(-k * .16 - hit * .1, 0, 0))); if (chest) chest.quaternion.copy(rest[1]).multiply(q.setFromEuler(e.set(0, 0, live ? Math.sin(b * Math.PI / 2) * .07 : 0))); }
-      if (dancing) { body.scale.setScalar(1); body.rotation.set(0, 0, 0); body.position.y = 0; return; }
-    }
-    const sway = live ? Math.sin(b * Math.PI) : 0;
-    body.scale.set(1 + hit * .05, 1 - hit * .08, 1 + hit * .05); body.rotation.set(0, 0, sway * .05); body.position.y = 0;
-    if (who === 0) held.rotation.z = -2.8 + (live ? Math.sin(hit * 9) * .5 * hit : 0); // raised, mouth up and outward
-    if (who === 1) { const k = live ? hit : 0; held.rotation.set(0, 0, .25 - k * 2.42); held.position.set(at[0] + k * .03, at[1] - k * .02, at[2] + k * .1); } // swings in to strike the piece in her other hand
-    if (who === 2) { body.rotation.z = live ? Math.sin(b * 40) * .02 * (.4 + hit) : 0; body.position.y = hit * .05; }
-    if (who === 3) { held.rotation.set(0, -.5, -.6 + sway * .1); held.position.y = at[1] + hit * .05; }
-    if (who === 4) { body.rotation.x = -hit * .22; body.rotation.z = live ? sway * .09 : .06; body.position.y = hit * .1; }
+    const on = live || party; jig += ((party ? 1 : 0) - jig) * Math.min(1, dt * 4); if (jig < .002) jig = 0;
+    const s = Math.sin(b * Math.PI), hop = Math.abs(s), nod = on ? hop : 0, sway = on ? s : 0, slow = on ? Math.sin(b * Math.PI / 2) : 0; // in the air between the beats, down on every beat
+    if (who === 3) { up += ((on ? 1 : 0) - up) * Math.min(1, dt * 3.2); held.rotation.set(LOW[0] * (1 - up), -.5 + LOW[1] * (1 - up), -1.12 + (LOW[2] + .17) * (1 - up)); held.position.y = at[1] - .07 * up - LOW[3] * (1 - up); } // the khaen comes up to play and goes down when he stops
+    if (who < 4) { bend(head, rest[0], -nod * .16 - hit * .1, jig * slow * .16, jig * s * .13); bend(chest, rest[1], 0, -jig * s * .12, slow * .07); } else bend(head, rest[0], -nod * .1, 0, slow * .16);
+    const land = jig * (1 - hop) * .06, turn = TURNS[who] == null ? 0 : Math.min(1, Math.max(0, (((b % 12) + 12) % 12 - TURNS[who] * 4 - 1) / 2)), spin = jig * turn * turn * (3 - 2 * turn) * Math.PI * 2; // one of them is always about to spin
+    body.scale.set(1 + hit * .05 + land, 1 - hit * .08 - land, 1 + hit * .05 + land);
+    body.position.set(jig * s * STEP_OUT[who], jig * hop * HOP[who], 0); body.rotation.set(jig * (who === 3 ? -.1 + hop * .08 : 0), spin + jig * slow * .22, sway * .05 - jig * s * .07);
+    if (who === 0) held.rotation.z = -2.8 + (on ? Math.sin(hit * 9) * .5 * hit : 0); // raised, mouth up and outward
+    if (who === 1) { const k = on ? hit : 0; held.rotation.set(0, 0, .25 - k * 2.42); held.position.set(at[0] + k * .03, at[1] - k * .02, at[2] + k * .1); } // swings in to strike the piece in her other hand
+    if (who === 2) { body.rotation.z += on ? Math.sin(b * 40) * .02 * (.4 + hit) : 0; body.rotation.x -= jig * Math.max(0, s) * .16; body.position.y += hit * .05; } // the front wheel comes up
+    if (who === 3) { held.rotation.z += sway * .1 * up; held.position.y += hit * .05 * up; }
+    if (who === 4) { body.rotation.x -= hit * .22; body.rotation.z = jig ? body.rotation.z : live ? sway * .09 : .06; body.position.y += hit * .1; }
   };
 }

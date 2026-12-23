@@ -1,9 +1,10 @@
 // The street, the cart, the food and the crowd. Placeholder shapes until real models arrive.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BEAT, STEP, LEAD_IN, PARTS, ORDERS } from './song.js';
-import { dish, NEIGHBOURS, modelled, HELD } from './props.js';
-import { loadModels } from './models.js';
+import { BEAT, STEP, BAR, LEAD_IN, PARTS, ORDERS, FLIGHT, CLOSE, SOLO, song, soloSteps } from './song.js';
+import { dish, saucer, NEIGHBOURS, modelled, HELD } from './props.js';
+import { loadModels, FAIR } from './models.js';
+import { Fair, Sparks } from './fair.js';
 import { bake, paint, swarm } from './batch.js';
 import { CROWD, typeAt, crowdMesh, recordDance } from './crowd.js';
 const STALL = { icecart: 0, noodlestall: 1, taxistand: 2, speakers: 3, sleepdog: 4 }; // each neighbour's own corner of the soi, by band seat
@@ -13,7 +14,7 @@ const STREET = ['house0', 'house1', 'house2', 'pole', 'tuktuk', 'table', 'stool'
 
 export const LANE_COLORS = ['#ff7a3d', '#ffc83d', '#4fe0c0'];
 const BEAM = ['#ff2fa0', '#12c8ff', '#ffa51f', '#a04bff'].map(c => new THREE.Color(c)); // party beams: greens and pale tones turn grey against the blue street
-const X = [-2.05, 0, 2.05], TOP = 1.0, FLIGHT = BEAT * 2.5;
+const X = [-2.05, 0, 2.05], TOP = 1.0, FAIR_DISH = 5; // the fair's five dishes come after the soi's five
 const SEAT = [[-3.85, 0, -1.6], [-1.03, 0, -1.6], [1.03, 0, -2], [3.85, 0, -1.6], [0, 4.1, -.72]], PLATE = [1.03, TOP, .82]; // where neighbours stand, where the dish is put together
 const MOUTH = [1.72, 1.56, 1.5];
 const LOOK = new THREE.Vector3();
@@ -22,10 +23,13 @@ const AIM = [[1.74, .62], [1.66, .86], [1.42, .56]]; // height and radius of eac
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .75, ...o });
 const mesh = (geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); return o; };
 const rnd = (a, b) => a + Math.random() * (b - a);
+// Shadows: one material for each kind of figure. The renderer's own shared one is rebuilt whenever the drawing order brings a new mix of kinds, which froze a frame mid-song.
+const CAST = [0, 1, 2].map(() => new THREE.MeshDepthMaterial()), shade = o => { if (o.isMesh && o.castShadow) o.customDepthMaterial ??= CAST[o.isSkinnedMesh ? 1 : o.isInstancedMesh ? 2 : 0]; };
 // paint a copy of a shape and move it into place, ready to be merged with others
 const part = (geo, color, x = 0, y = 0, z = 0, rx = 0) => { const g = geo.index ? geo.toNonIndexed() : geo.clone(), c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.rotateX(rx); g.translate(x, y, z); return g; };
 const NOBODY = new THREE.Matrix4().makeScale(0, 0, 0);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ease = k => k * k * (3 - 2 * k), NIGHT = { soi: ['#1b1a3d', '#2a2350', '#3a3560'], fair: ['#331a52', '#6b3a74', '#54405e'] }; // sky, haze, ground
 
 export class Scene {
   constructor(canvas) {
@@ -35,29 +39,30 @@ export class Scene {
     this.cam = new THREE.PerspectiveCamera(42, 1, .1, 60);
     s.add(this.hemi = new THREE.HemisphereLight('#a9b0ff', '#8a4a58', 1.9));
     const key = this.key = new THREE.SpotLight('#ffd9a0', 90, 18, .95, .6, 1.6); key.position.set(0, 5.6, 2.6); key.target.position.set(0, .6, -.6); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -.0006; key.shadow.autoUpdate = false; this.shade = 0; this.shadeGap = 0; s.add(key, key.target);
-    const back = new THREE.PointLight('#ff5fa2', 26, 14, 1.7); back.position.set(-6, 4.4, -7.5); s.add(back);
-    const back2 = new THREE.PointLight('#39d6ff', 26, 14, 1.7); back2.position.set(6, 4.4, -8); s.add(back2); this.backs = [back, back2]; this.backCol = this.backs.map(l => l.color.clone());
+    const back = new THREE.PointLight('#ff5fa2', 26, 14, 1.7); back.position.set(-6, 4.4, -7.5); this.warmLamp = new THREE.Color('#ffb35c'); s.add(back);
+    const back2 = new THREE.PointLight('#39d6ff', 26, 14, 1.7); back2.position.set(6, 4.4, -8); s.add(back2); this.backs = [back, back2]; this.backCol = this.backs.map(l => l.color.clone()); this.backAt = this.backs.map(l => l.position.clone());
     { // party beams: four soft light cones sweeping up from behind the crowd in the dance parts, a new colour every beat
       const gc = document.createElement('canvas'); gc.width = 4; gc.height = 64; const gk = gc.getContext('2d'), gg = gk.createLinearGradient(0, 0, 0, 64); gg.addColorStop(0, '#000'); gg.addColorStop(.75, '#fff'); gg.addColorStop(1, '#fff'); gk.fillStyle = gg; gk.fillRect(0, 0, 4, 64);
       const geo = new THREE.CylinderGeometry(1.15, .1, 10, 20, 1, true); geo.translate(0, 5, 0); const fade = new THREE.CanvasTexture(gc);
       this.beams = [-6.5, -2.4, 2.4, 6.5].map((x, i) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#fff', alphaMap: fade, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.position.set(x, .3, -9.6); m.visible = false; m.renderOrder = 5; s.add(m); return m; });
     }
     this.bg0 = s.background.clone(); this.pipCam = new THREE.PerspectiveCamera(34, 1.5, .3, 40); this.pip = null; this.darkOn = false; this.darkT = 0; this.relit = 0; // the close-up of a neighbour who joins, and the power cut
+    this.camP = new THREE.Vector3(); this.camL = new THREE.Vector3(); this.cut = { to: 'title', t: 1, d: 1, p: new THREE.Vector3(), l: new THREE.Vector3(), s: 1 }; this.shift = 0; this.hushK = 0; this.lampK = 1; this.soloK = 0; this.soiOnly = []; this.stage = 0; // the camera shots (film), a street gone quiet, Grandpa alone in the dark, and which stage stands behind the cart
     this.street(); this.cart(); this.settle(); this.stations(); this.rainFx(); this.crowdFx(); this.soiBand();
-    this.food = new Map(); this.bits = []; this.kickAmt = 0; this.rain = 0; this.rainTo = 0;
+    this.fair = new Fair(this); this.sparks = new Sparks(s); this.food = new Map(); this.bits = []; this.kickAmt = 0; this.rain = 0; this.rainTo = 0;
     const hc = document.createElement('canvas'); hc.width = hc.height = 64; const hk = hc.getContext('2d'), hg = hk.createRadialGradient(32, 32, 8, 32, 32, 31); hg.addColorStop(0, '#fff'); hg.addColorStop(.55, '#ffffffb0'); hg.addColorStop(1, '#fff0'); hk.fillStyle = hg; hk.fillRect(0, 0, 64, 64);
     this.haloMat = LANE_COLORS.map(c => new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(hc), color: c, transparent: true, opacity: .55, depthWrite: false, fog: false }));
     const tg = new THREE.TorusGeometry(.1, .035, 6, 14), tm = mat('#ffdf8a', { emissive: '#8a6a20', emissiveIntensity: .7 }); this.tailS = swarm(tg, tm, 30); this.tail = this.tailS.items; s.add(this.tailS); // long noodles behind a hold
     this.foodMat = paint({ roughness: .75 }); this.pool = Array.from({ length: 9 }, (_, i) => Array.from({ length: 3 }, () => { const g = this.buildFood(Math.floor(i / 3), i % 3); g.visible = false; return g; }));
     const bitGeo = new THREE.IcosahedronGeometry(.05, 0), bitMat = [...LANE_COLORS, '#fff6dd'].map(c => new THREE.Color(c)); this.bitMat = bitMat; this.bitI = 0;
     this.bitS = swarm(bitGeo, new THREE.MeshBasicMaterial(), 72, '#fff'); this.bitPool = this.bitS.items; s.add(this.bitS);
-    this.resize(); this.loadModels();
-    const hidden = []; s.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } }); this.cam.position.copy(this.base); this.cam.lookAt(this.look); key.shadow.needsUpdate = true; r.render(s, this.cam); hidden.forEach(o => { o.visible = false; });
+    this.resize(); this.crowdIn(18); this.loadModels();
+    this.cam.position.copy(this.base); this.cam.lookAt(this.look); this.warm = r.compileAsync(s, this.cam).catch(() => {}); // the graphics card gets ready while the models download. Drawing right here instead held the whole page for three seconds on a first visit
   }
 
   street() {
     const s = this.s, old = this.old = {}; for (const k of ['house', 'table', 'stool', 'caddy']) s.add(old[k] = new THREE.Group()); this.houseAt = []; // simple shapes a Hyper3D piece can replace (placeStreet)
-    const road = mesh(new THREE.PlaneGeometry(60, 40), mat('#3a3560', { roughness: .8 }), 0, 0, -10); road.rotation.x = -Math.PI / 2; road.receiveShadow = true; s.add(road);
+    const road = this.road = mesh(new THREE.PlaneGeometry(60, 40), mat('#3a3560', { roughness: .8 }), 0, 0, -10); road.rotation.x = -Math.PI / 2; road.receiveShadow = true; s.add(road);
     const walls = ['#8c4a5e', '#3f6f86', '#a8703f', '#5d5492', '#3c7a68', '#9a4f48'];
     const panes = [];
     for (let i = 0; i < 9; i++) {
@@ -68,7 +73,7 @@ export class Scene {
       for (let f = 0; f < 2; f++) for (const wx of [-.75, .75]) { panes.push([g.position.x + wx, 3 + f * 1.35, g.position.z + 1]); }
       old.house.add(g); this.houseAt.push([x, g.position.z + 1, i * 37 % 5]);
     }
-    const pane = (list, o) => { const m = new THREE.InstancedMesh(new THREE.BoxGeometry(.72, .82, .08), mat('#ffcf7a', o), list.length); list.forEach((p, i) => m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(...p))); m.frustumCulled = false; s.add(m); return m; };
+    const pane = (list, o) => { const m = new THREE.InstancedMesh(new THREE.BoxGeometry(.72, .82, .08), mat('#ffcf7a', o), list.length); list.forEach((p, i) => m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(...p))); m.frustumCulled = false; s.add(m); this.soiOnly.push(m); return m; };
     this.lit = pane(panes, { emissive: '#ffb347', emissiveIntensity: 1.1 }); this.dark = pane([...panes].reverse(), {}); this.panes = panes.length; // the first ones light up, the rest stay dark
     // bulbs on wires across the street
     this.bulbs = [0, 1, 2, 3, 4, 5].map(i => mat('#fff0c8', { emissive: ['#ffb84d', '#ff6f91', '#58e0d0'][i % 3], emissiveIntensity: 2 })); const strung = this.bulbs.map(() => []), bg = new THREE.SphereGeometry(.085, 10, 8);
@@ -162,7 +167,7 @@ export class Scene {
     }
     if (!made) bake(g, () => true, this.foodMat).castShadow = true;
     const halo = new THREE.Sprite(this.haloMat[lane]); halo.scale.setScalar(.95); halo.renderOrder = -1; g.add(halo); // lifts the food off the background
-    this.s.add(g); return g;
+    g.traverse(shade); this.s.add(g); return g;
   }
   drop(g) { g.visible = false; this.pool[g.userData.key].push(g); }
 
@@ -195,12 +200,12 @@ export class Scene {
 
   soiBand() {
     this.band = NEIGHBOURS.map((make, i) => { const n = make(), [x, , z] = SEAT[i]; n.g.scale.setScalar(i === 4 ? 1 : 1.22); n.g.position.set(x, 0, z); n.g.visible = false; n.k = 0; n.far = i === 4 ? 0 : x < 0 ? -9 : 9; n.note = 0; this.s.add(n.g); return n; });
-    this.dishes = ORDERS.map((_, i) => { const g = dish(i); g.position.set(...PLATE); this.s.add(g); return g; }); this.cooking = -1; this.serving = [];
+    this.dishes = Array.from({ length: 10 }, (_, i) => { const g = dish(i); g.position.set(...PLATE); this.s.add(g); return g; }); this.cooking = -1; this.serving = [];
     const c = document.createElement('canvas'); c.width = c.height = 64; const k = c.getContext('2d'); k.font = '52px serif'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.lineWidth = 7; k.strokeStyle = '#2a1634'; k.strokeText('\u266a', 32, 34); k.fillStyle = '#fff6e0'; k.fillText('\u266a', 32, 34);
     const map = new THREE.CanvasTexture(c); this.notesUp = Array.from({ length: 20 }, () => { const n = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false })); n.visible = false; n.userData.t = 9; this.s.add(n); return n; }); this.noteI = 0;
   }
-  setDish(i) { this.cooking = i; const g = this.dishes[i]; if (g) { g.position.set(...PLATE); g.scale.setScalar(1); g.visible = true; g.userData.layers.forEach((l, j) => { l.userData.k = j ? 0 : 1; }); if (g.userData.final) g.userData.final.userData.k = 0; } }
-  serve(i, stars) { this.serving.push({ g: this.dishes[i], to: SEAT[i], t: 0, ok: stars > 0 }); if (stars > 0) this.spot(i); }
+  setDish(i) { this.cooking = i < 0 ? -1 : i + (song.fair ? FAIR_DISH : 0); const g = this.dishes[this.cooking]; if (g) { g.position.set(...PLATE); g.scale.setScalar(1); g.visible = true; g.userData.layers.forEach((l, j) => { l.userData.k = j ? 0 : 1; }); if (g.userData.final) g.userData.final.userData.k = 0; } }
+  serve({ i, n, joins }, close) { this.serving.push({ g: this.dishes[i + (song.fair ? FAIR_DISH : 0)], to: SEAT[n], who: n, t: 0, ok: joins }); if (joins && close) this.spot(n); } // close: with a close-up in the corner
   // A short close-up in a corner, like a TV insert, while the player keeps cooking: the dish lands in their hands and they start to play.
   spot(i) { const n = this.band[i]; if (!n) return; this.pip = { i, t: 0, at: null, box: new THREE.Box3().setFromObject(n.g) }; /* the quick box: the exact one walks every skinned vertex and stalls a frame */}
   // Where the close-up may go: a tall card right of the falling food, or a wide one above it, whichever is bigger. No room (a square window): none.
@@ -222,7 +227,7 @@ export class Scene {
     const aim = new THREE.Vector3(n.x, b.min.y + z.y * (P.i === 4 ? .62 : .74), n.z), D = tall * .64 + .45, side = P.i === 4 ? 0 : -Math.sign(n.x || 1) * .32, drift = P.t * .05; // close, from behind the counter, so the stations never block the face
     this.pipCam.aspect = w0 / h0; this.pipCam.fov = 2 * Math.atan(.306 * Math.max(1, 1.08 * h0 / w0)) * 180 / Math.PI; this.pipCam.updateProjectionMatrix(); // a tall card sees more body, so the face still fits across
     this.pipCam.position.set(aim.x + side * D + drift * Math.sign(side || 1), aim.y + .18, aim.z + D * .95 - drift); this.pipCam.lookAt(aim);
-    const r = this.r; r.setScissorTest(true); r.setScissor(x, H - y - h, w, h); r.setViewport(x, H - y - h, w, h); const dishes = this.serving.filter(d => d.g.visible); dishes.forEach(d => { d.g.visible = false; }); /* the dish on its way would fly across the face */ r.render(this.s, this.pipCam); dishes.forEach(d => { d.g.visible = true; }); r.setScissorTest(false); r.setViewport(0, 0, W, H);
+    const r = this.r; r.setScissorTest(true); r.setScissor(x, H - y - h, w, h); r.setViewport(x, H - y - h, w, h); const flying = [...this.serving.map(d => d.g), ...this.food.values(), ...this.closing, this.tailS].filter(o => o.visible); flying.forEach(o => { o.visible = false; }); /* the dish on its way and the food falling to the bell would cross the face */ r.render(this.s, this.pipCam); flying.forEach(o => { o.visible = true; }); r.setScissorTest(false); r.setViewport(0, 0, W, H);
   }
   neighbours(dt, beat, st) {
     const g = this.dishes[this.cooking];
@@ -230,18 +235,18 @@ export class Scene {
     if (g) g.userData.layers.forEach((l, j) => { const on = j === 0 || st.cooked > [0, .12, .4, .68][j]; l.userData.k += ((on ? 1 : 0) - l.userData.k) * Math.min(1, dt * 9); l.visible = l.userData.k > .02 && !done?.visible; l.scale.setScalar(Math.max(.01, l.userData.k)); });
     for (let i = this.serving.length; i--;) { // the finished plate flies to whoever ordered it
       const v = this.serving[i]; v.t += dt * 1.3; const e = Math.min(1, v.t), [x, y, z] = v.to;
-      if (v.ok) { v.g.position.set(THREE.MathUtils.lerp(PLATE[0], x, e), THREE.MathUtils.lerp(TOP, y + (y ? .5 : 1.75 + this.lift[SEAT.indexOf(v.to)]), e) + Math.sin(e * Math.PI) * .9, THREE.MathUtils.lerp(PLATE[2], z + .5, e)); v.g.scale.setScalar(v.t < 1 ? 1 : Math.max(.01, 1 - (v.t - 1) * 2.2)); }
+      if (v.ok) { v.g.position.set(THREE.MathUtils.lerp(PLATE[0], x, e), THREE.MathUtils.lerp(TOP, y + (y ? .5 : 1.75 + this.lift[v.who]), e) + Math.sin(e * Math.PI) * .9, THREE.MathUtils.lerp(PLATE[2], z + .5, e)); v.g.scale.setScalar(v.t < 1 ? 1 : Math.max(.01, 1 - (v.t - 1) * 2.2)); }
       else { v.g.position.x = PLATE[0] + v.t * v.t * 5; v.g.position.y = TOP - v.t * v.t * 2; }
       if (v.t > 1.45) { v.g.visible = false; this.serving.splice(i, 1); }
     }
     const step = beat * 4, inBar = ((step % 16) + 16) % 16, title = st.order < 0 && !st.live;
     this.band.forEach((n, i) => {
-      const live = !!st.playing[i], waiting = st.live && st.order === i, want = live || waiting ? 1 : 0; n.k += Math.sign(want - n.k) * Math.min(Math.abs(want - n.k), dt * .8); n.g.visible = n.k > .001; if (!n.g.visible) return;
-      let ago = 99; for (const p of PARTS[i]) ago = Math.min(ago, (inBar - p + 16) % 16); const sounding = live && (title || step >= LEAD_IN * 16), hit = sounding ? Math.max(0, 1 - ago * STEP / .22) : 0;
+      const live = !!st.playing[i], waiting = (st.live && ORDERS[st.order]?.n === i) || st.stay === i, want = live || waiting ? 1 : 0, alone = st.solo >= 0; n.k += Math.sign(want - n.k) * Math.min(Math.abs(want - n.k), dt * .8); n.g.visible = n.k > .001; if (!n.g.visible) return;
+      let ago = 99; for (const p of alone && i === 3 ? soloSteps(Math.floor(st.solo / BAR)) : PARTS[i]) if (!alone || inBar >= p) ago = Math.min(ago, (inBar - p + 16) % 16); const sounding = live && (title || step >= LEAD_IN * 16) && (!alone || i === 3 || st.solo > BAR * 3), hit = sounding ? Math.max(0, 1 - ago * STEP / .22) : 0;
       if (sounding && ago < n.ago - .5 && n.k > .9 && !title) { const s = this.notesUp[this.noteI++ % this.notesUp.length]; s.userData.t = 0; s.userData.x = n.g.position.x + rnd(-.3, .3); s.userData.y = SEAT[i][1] + (i === 4 ? 1 : 2.15 + this.lift[i]); s.position.z = SEAT[i][2] + .3; s.visible = true; } n.ago = ago;
-      const e = 1 - Math.pow(1 - n.k, 2), [x, y, z] = SEAT[i], bob = still || st.party ? 0 : live ? Math.abs(Math.sin(beat * Math.PI)) * .1 : 0;
+      const e = 1 - Math.pow(1 - n.k, 2), [x, y, z] = SEAT[i], bob = still || st.dance ? 0 : live && !(alone && st.solo < BAR * 3) ? Math.abs(Math.sin(beat * Math.PI)) * .1 : 0;
       if (i === 4) n.g.position.set(x, y - (1 - e) * 1.2 + bob, z - (1 - e) * 1.2); else n.g.position.set(THREE.MathUtils.lerp(n.far, x, e), this.lift[i] + bob + (n.k < .98 ? Math.abs(Math.sin(n.k * 22)) * .08 : 0), z);
-      n.g.rotation.y = i === 4 ? 0 : n.k < .98 ? Math.sign(n.far) * (want ? -1 : 1) * .9 * (1 - e) : Math.sin(beat * Math.PI / 2) * (live ? .16 : .04); n.move(st.party ? 0 : hit, beat, live, !!st.party && !still, dt);
+      n.g.rotation.y = i === 4 ? 0 : n.k < .98 ? Math.sign(n.far) * (want ? -1 : 1) * .9 * (1 - e) : Math.sin(beat * Math.PI / 2) * (live ? .16 : .04); n.move(hit, beat, live && !(alone && st.solo < BAR * (i === 3 ? 1.45 : 3)), !!st.dance && !still, dt);
     });
     for (const s of this.notesUp) if (s.visible) { const u = s.userData; u.t += dt; s.position.x = u.x + Math.sin(u.t * 5) * .08; s.position.y = u.y + u.t * .9; s.material.opacity = Math.max(0, 1 - u.t / .9); s.scale.setScalar(.34); if (u.t > .9) s.visible = false; }
   }
@@ -271,8 +276,19 @@ export class Scene {
 
   // swap a finished model in for its simple shape
   async loadModels() {
-    const swap = (g, m, keep) => { for (const c of [...g.children]) if (c !== keep) g.remove(c); g.add(m); };
-    try { this.loaded = await loadModels(this.r, this.cam, this.s, (name, m, slot, all) => {
+    try { this.loaded = await loadModels(this.r, this.cam, this.s, (name, m, slot, all) => this.place(name, m, slot, all), (k, n) => this.onStep?.(k, n));
+    this.onStep?.(-1); await Promise.all([...(this.dances || []), this.warm, this.prepare()]); } catch (e) { console.warn('models', e); }
+    this.ready = true; // every model in and every dance recorded: the cover can lift (game.js)
+  }
+  loadFair(step) { this.fairStep = step; return this.fairP ??= loadModels(this.r, this.cam, this.s, (name, m, slot, all) => this.place(name, m, slot, all), (k, n) => this.fairStep?.(k, n), FAIR).then(() => this.prepare()).catch(e => console.warn('fair', e)).then(() => { this.fairReady = true; }); }
+  // Has the drawing programs for everything now in the street built side by side, the shadows' too, so that rehearse() does not have to wait for them one by one.
+  prepare() {
+    this.s.traverse(shade); const r = this.r, box = new THREE.BufferGeometry(), to = new THREE.WebGLRenderTarget(8, 8), casts = new THREE.Group();
+    this.s.traverse(o => { const m = o.customDepthMaterial; if (o.isMesh && o.castShadow && m && !casts.children.some(c => c.material === m)) { const c = o.isSkinnedMesh ? new THREE.SkinnedMesh(o.geometry, m) : o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, m, 1) : new THREE.Mesh(box, m); if (o.isSkinnedMesh) c.skeleton = o.skeleton; casts.add(c); } });
+    const all = [r.compileAsync(this.s, this.cam)]; r.setRenderTarget(to); all.push(r.compileAsync(casts, this.cam, this.s)); r.setRenderTarget(null); return Promise.all(all).then(() => to.dispose(), () => {});
+  }
+  place(name, m, slot, all) {
+      const swap = (g, m, keep) => { for (const c of [...g.children]) if (c !== keep) g.remove(c); g.add(m); };
       if (CROWD.includes(name)) return this.dress(name, m, slot);
       const who = ['iceman', 'auntie', 'rider', 'grandpa', 'dog'].indexOf(name);
       if (name === 'mortar') swap(this.st[0].g, m, this.pestle);
@@ -285,10 +301,13 @@ export class Scene {
       else if (FEST.includes(name)) this.placeFest(name, m);
       else if (name in STALL) { const [x, y, z, ry] = STALL_AT[name]; m.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = false; }); m.position.set(x, y, z); m.rotation.y = ry; m.visible = false; m.userData = { who: STALL[name], k: 0, x, y, ry }; (this.stalls ??= []).push(m); this.s.add(m); }
       else if (name.startsWith('food')) { const key = +name[4]; (this.foodModel ??= [])[key] = m; for (const g of this.foods) if (g.kind === key) { for (const c of g.children.filter(c => !c.isSprite)) { g.remove(c); c.geometry?.dispose(); } g.add(m.clone()); } } // the shape-built food gives way to the model
-      else if (name.startsWith('dish')) { const g = this.dishes[+name[4]]; m.visible = false; m.userData.k = 0; g.userData.final = m; g.add(m); }
-    }, (k, n) => this.onStep?.(k, n));
-    this.onStep?.(-1); await Promise.all(this.dances || []); } catch (e) { console.warn('models', e); }
-    this.ready = true; // every model in and every dance recorded: the cover can lift (game.js)
+      else if (name.startsWith('dish')) { const g = this.dishes[+name[4]]; if (name === 'dish7') m.add(saucer()); m.visible = false; m.userData.k = 0; g.userData.final = m; g.add(m); } // the roti came without a plate
+      else if (FAIR.includes(name)) this.fair.put(name, m);
+  }
+  // Which stage stands behind the cart: 0 the soi, 1 the temple fair.
+  setStage(k) {
+    if (this.stage === k) return; this.stage = k; const [sky, haze, ground] = k ? NIGHT.fair : NIGHT.soi; for (const o of this.soiOnly) o.visible = !k; this.old.house.visible = !k && !this.housed; this.dark.visible = !k && !this.housed; this.fair.g.visible = !!k;
+    this.bg0.set(sky); this.s.background.set(sky); this.s.fog.color.set(haze); this.road.material.color.set(ground); this.haze(); (this.signs || []).forEach(g => { g.visible = false; g.userData.k = 0; });
   }
 
   // Hyper3D pieces of the street. Each kind is one draw however many copies stand around.
@@ -300,20 +319,21 @@ export class Scene {
         const g = all.get(n), b = new THREE.Box3().setFromObject(g), h = b.max.y, ray = new THREE.Raycaster(); g.updateMatrixWorld(true);
         return { b, h, spots: [.512, .785].flatMap(f => [-.56, .56].map(x => { ray.set(new THREE.Vector3(x, f * h, b.max.z + 1), new THREE.Vector3(0, 0, -1)); const hit = ray.intersectObject(g, true)[0]; return [x, f, hit ? hit.point.z - b.max.z : -.5]; })) };
       });
-      kinds.forEach((n, t) => this.many(all.get(n), this.houseAt.filter((_, i) => i % kinds.length === t).map(([x, z, v]) => [x, 0, z - glass[t].b.max.z, 0, [1, 1 + (v - 2) * .07, 1]])));
+      kinds.forEach((n, t) => this.soi(all.get(n), this.houseAt.filter((_, i) => i % kinds.length === t).map(([x, z, v]) => [x, 0, z - glass[t].b.max.z, 0, [1, 1 + (v - 2) * .07, 1]])));
       const M = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), k = new THREE.Vector3(); let i = 0; // the lit windows move onto the model's glass
       this.houseAt.forEach(([x, z, v], h) => { const { h: tall, spots } = glass[h % kinds.length], ky = 1 + (v - 2) * .07; for (const [sx, f, dz] of spots) this.lit.setMatrixAt(i++, M.compose(p.set(x + sx, f * tall * ky, z + dz + .045), q, k.set(.62 / .72, .95 * ky / .82, 1))); });
-      this.lit.instanceMatrix.needsUpdate = true; this.panes = i; this.dark.visible = false; old.house.visible = false;
+      this.lit.instanceMatrix.needsUpdate = true; this.panes = i; this.dark.visible = false; old.house.visible = false; this.housed = true;
       this.neon(this.houseAt.map(([x, z, v], h) => [x, glass[h % kinds.length].h * (1 + (v - 2) * .07), z]));
     }
-    else if (name === 'pole') this.many(m, [[-8.5, 0, -9.6, .2], [8.5, 0, -9.8, -.2]]); // at the far ends of the bulb wires, clear of the corners of the screen
-    else if (name === 'tuktuk') this.many(m, [[-6.6, 0, -9.4, .55]]);
-    else if (name === 'plant') this.many(m, [[-2.2, 0, front(-11.4)], [2.4, 0, front(-11.3)], [-7.9, 0, front(-11)], [5.9, 0, front(-10.9)]]);
+    else if (name === 'pole') this.soi(m, [[-8.5, 0, -9.6, .2], [8.5, 0, -9.8, -.2]]); // at the far ends of the bulb wires, clear of the corners of the screen
+    else if (name === 'tuktuk') this.soi(m, [[-6.6, 0, -9.4, .55]]);
+    else if (name === 'plant') this.soi(m, [[-2.2, 0, front(-11.4)], [2.4, 0, front(-11.3)], [-7.9, 0, front(-11)], [5.9, 0, front(-10.9)]]);
     else if (name === 'table') { this.many(m, [[-4.6, 0, -3.8, .3], [4.7, 0, -4.1, -.3], [-6.3, 0, -7, .1], [6.2, 0, -7.4, -.1]]); old.table.visible = false; }
     else if (name === 'stool') { const at = []; for (const [x, z] of [[-4.6, -3.8], [4.7, -4.1], [-6.3, -7], [6.2, -7.4]]) for (const a of [.4, 2.4, 4.4]) at.push([x + Math.cos(a) * .95, 0, z + Math.sin(a) * .95, a]); this.many(m, at, at.map(([x]) => x < 0 ? '#e8404f' : '#3d86e8')); old.stool.visible = false; }
     else if (name === 'caddy') { for (const x of [-3, 3]) { const c = m.clone(); c.position.set(x, TOP, .9); c.rotation.y = -x * .08; this.cartG.add(c); } old.caddy.visible = false; }
     else if (name === 'stove') { this.st[1].g.add(m); this.burner.visible = false; }
   }
+  soi(m, places) { const g = this.many(m, places); g.visible = !this.stage; this.soiOnly.push(g); } // stands only in the soi, not at the fair
   neon(fronts) { // glowing shop signs under the roof line (lower down the cart roof hides them), no words: a bowl, a chilli, a fish, a drink, a note, a star. They light up as the street fills
     const draw = [
       k => { k.beginPath(); k.arc(128, 52, 46, 0, Math.PI); k.closePath(); k.stroke(); for (const x of [104, 128, 152]) { k.beginPath(); k.moveTo(x, 40); k.bezierCurveTo(x - 10, 28, x + 10, 22, x, 8); k.stroke(); } },
@@ -344,7 +364,7 @@ export class Scene {
   }
   stallsUpdate(dt, T, beat, pulse, st) { // a neighbour who joins the band brings their stall: it slides in from the side of the street and stays
     for (const m of this.stalls || []) {
-      const u = m.userData, want = st.order >= 0 && st.playing[u.who] ? 1 : 0; u.k = Math.max(0, Math.min(1, u.k + (want ? dt * .7 : -dt * 3))); m.visible = u.k > 0; if (!m.visible) continue;
+      const u = m.userData, want = (st.order >= 0 || st.festive) && st.playing[u.who] ? 1 : 0; u.k = Math.max(0, Math.min(1, u.k + (want ? dt * .7 : -dt * 3))); m.visible = u.k > 0; if (!m.visible) continue;
       const e = 1 - Math.pow(1 - u.k, 3), side = Math.sign(u.x) || 1;
       if (u.who === 4) { m.scale.setScalar(Math.max(.001, u.k < 1 ? e + Math.sin(u.k * Math.PI) * .2 : 1)); m.position.y = u.y + (still ? 0 : Math.max(0, Math.sin(T * 1.3)) * .01); } // the sleeping dog just breathes
       else { m.position.x = u.x + side * (1 - e) * 6; m.position.y = u.k < 1 ? Math.abs(Math.sin(u.k * 18)) * .04 : 0; }
@@ -352,7 +372,7 @@ export class Scene {
     }
   }
   festival(dt, T, want) { // the last order brings out the decorations; each one drops, rises, pops or rolls in
-    if (!this.fest) return; this.festK = Math.max(0, Math.min(1, this.festK + (want ? .45 : -2) * dt)); const K = this.festK; this.fest.visible = K > 0; if (!K) return;
+    if (!this.fest) return; this.festK = Math.max(0, Math.min(1, this.festK + (want ? .45 : -1.1) * dt)); const K = this.festK; this.fest.visible = K > 0; if (!K) return;
     const sw = still ? 0 : 1;
     for (const c of this.fest.children) {
       const u = c.userData, t = Math.max(0, Math.min(1, (K - u.d) * 2.2)), e = 1 - Math.pow(1 - t, 3); c.visible = t > 0; if (!t) continue; const h = u.home;
@@ -381,8 +401,20 @@ export class Scene {
     this.lift = this.portrait ? [.8, .8, .8, .8, 0] : [0, .42, .42, 0, 0]; // those behind the mortar, wok or bell stand higher (the counter covers their feet)
     this.base = new THREE.Vector3(0, 3.7 + (d - 6.4) * .12, .2 + d); this.look = new THREE.Vector3(0, this.portrait ? 3.5 : 2.25 + Math.max(0, d - 6.4) * .12, -1.2);
     this.partyMove = this.portrait ? new THREE.Vector3(0, 2.8, -1.8) : new THREE.Vector3(0, 2.4, 1.2); this.partyLook = this.portrait ? new THREE.Vector3(0, 1, -4) : new THREE.Vector3(0, 1.1, -3.8); // where the party camera moves to (update)
-    this.s.fog.near = d + 5; this.s.fog.far = d + 25; this.cam.updateProjectionMatrix();
+    this.fair?.place(this.portrait); this.lens(); this.reach = d; this.haze(); this.cam.updateProjectionMatrix();
   }
+  haze() { const [a, b] = this.stage ? [9, 56] : [5, 25]; this.s.fog.near = this.reach + a; this.s.fog.far = this.reach + b; } // the fair's rides stand far back and still have to shine
+  // ---- The camera has a few places to be: cook (behind the counter), party, title, grandpa, fair. film() glides from wherever it is now.
+  film(to, secs = 1.6) { if (this.cut.to === to) return; if (still) { if (to !== 'cook' && to !== 'title') return; secs = 0; } this.cut = { to, from: this.cut.to, t: 0, d: Math.max(.001, secs), p: this.camP.clone(), l: this.camL.clone(), s: this.shift }; }
+  shotAt(name, p, l) {
+    const tall = this.portrait, T = performance.now() / 1000; p.copy(this.base); l.copy(this.look);
+    if (name === 'party') { if (this.stage && !tall) { p.y += 1.6; p.z += 3.2; l.set(0, 2.6, -5); } else { p.add(this.partyMove); l.copy(this.partyLook); } } // at the fair the wheel, the temple and the fireworks belong in the picture
+    else if (name === 'title') { p.addScaledVector(this.partyMove, tall ? .5 : .62); l.lerp(this.partyLook, tall ? .5 : .62); if (!tall) { p.z += 2.3; p.y += .35; } }
+    else if (name === 'grandpa') { const [x, , z] = SEAT[3], y = this.lift[3]; if (tall) { p.set(x + .25, y + 2.15, z + 5); l.set(x + .02, y + 1.38, z); } else { p.set(x + .62, 1.95, z + 3.35); l.set(x - .42, 1.5, z); } p.x += Math.sin(T * .22) * .12; } // from the outer side, with the dark street behind him
+    else if (name === 'fair') { if (tall) { p.set(-.6, 6.2, this.base.z + 1.5); l.set(.6, 6.6, -14); } else { p.set(-.9 + Math.min(1, this.cut.t / 4) * 1.1, 6.7, 2.6); l.set(-.2, 4.3, -14); } } // over the cart roof
+  }
+  lens(k = this.shift) { const W = innerWidth, H = innerHeight; this.shift = k; if (k < .002) { if (this.cam.view?.enabled) this.cam.clearViewOffset(); return; } this.portrait ? this.cam.setViewOffset(W, H, 0, -H * .17 * k, W, H) : this.cam.setViewOffset(W, H, -W * .17 * k, 0, W, H); } // on the title the picture moves aside for the words
+  crowdIn(n) { this.people.forEach((g, i) => { g.userData.k = i < n ? 1 : 0; }); this.band.forEach(b => { b.k = 1; }); this.festK = 1; (this.stalls || []).forEach(m => { m.userData.k = 1; }); } // everyone already in place, for the title
   // when frames keep arriving late: first redraw shadows half as often, then step the resolution down
   pace(gap) { this.avg = (this.avg ?? 16) * .97 + Math.min(gap, 100) * .03; if (this.avg > 21 && this.shadeGap < .03) { this.shadeGap = .03; this.hold = performance.now() + 2500; this.avg = 16; return; } if (this.avg > 22 && (this.maxRatio ?? 2) > 1 && performance.now() > (this.hold ?? 0)) { this.maxRatio = Math.max(1, Math.min(this.maxRatio ?? 2, devicePixelRatio || 1) - .25); this.hold = performance.now() + 2500; this.avg = 16; this.resize(); } }
   // screen position above a station, for judgement text
@@ -400,7 +432,7 @@ export class Scene {
       const k = Math.max(0, 1 - (n.t - now) / FLIGHT); /* never below 0: when the timing slider moves the song back, a negative size turned the food upside down and huge */ this.path(g.position, n.lane, n.t - now, u.from.x);
       g.rotation.set(n.lane === 2 ? 0 : k * u.spin, k * u.spin, 0); g.scale.setScalar(Math.min(1, k * 5) * 1.12);
     }
-    let ci = 0; const CLOSE = BEAT * 2, soon = [0, 0, 0], flash = [0, 0, 0];
+    let ci = 0; const soon = [0, 0, 0], flash = [0, 0, 0];
     if (st.live) for (const n of st.notes) {
       const left = n.t - now; if (left <= 0 && left > -.16) flash[n.lane] = Math.max(flash[n.lane], 1 + left / .16); // the rim lights up at the exact moment, hit or not, so the beat has one clear mark
       if (left > CLOSE || n.state || left < 0 || ci >= this.closing.length) continue;
@@ -408,7 +440,7 @@ export class Scene {
       c.scale.setScalar(a.userData.r * (1 + k * .9)); c.material.color.copy(this.laneCol[n.lane]); c.material.opacity = Math.min(1, (1 - k) * 2.2); soon[n.lane] = Math.max(soon[n.lane], 1 - k);
     }
     while (ci < this.closing.length) this.closing[ci++].visible = false;
-    this.aim.forEach((a, i) => { const f = flash[i] * flash[i]; a.material.opacity = Math.min(1, .4 + soon[i] * .45 + this.st[i].hit * .15 + f * .6); a.material.color.copy(this.cream).lerp(this.laneCol[i], f); a.scale.setScalar(a.userData.r * (1 + this.st[i].hit * .12 + f * .07)); });
+    this.aim.forEach((a, i) => { a.visible = st.live; const f = flash[i] * flash[i]; a.material.opacity = Math.min(1, .4 + soon[i] * .45 + this.st[i].hit * .15 + f * .6); a.material.color.copy(this.cream).lerp(this.laneCol[i], f); a.scale.setScalar(a.userData.r * (1 + this.st[i].hit * .12 + f * .07)); });
     let ti = 0; // noodles trailing behind a hold drop into the wok one by one
     if (st.live) for (const n of st.notes) if (n.len && n.state >= 0 && !n.broke && !n.done) for (let t = n.t + STEP / 2; t < n.t + n.len; t += STEP / 2) { const left = t - now; if (left < 0 || left > FLIGHT || ti >= this.tail.length) continue; const q = this.tail[ti++]; q.visible = true; this.path(q.position, 1, left, 0); q.rotation.set(t * 9, t * 5, 0); }
     while (ti < this.tail.length) this.tail[ti++].visible = false; this.tailS.flush();
@@ -426,44 +458,64 @@ s.base.material.opacity = .5 + s.hit * .5; s.base.scale.setScalar(1 + s.hit * .1
     this.crowd = st.crowd;
     this.people.forEach((g, i) => {
       const u = g.userData, want = i < st.crowd ? 1 : 0; u.k += Math.sign(want - u.k) * Math.min(Math.abs(want - u.k), dt * .55); g.visible = u.k > .001; if (!g.visible) return;
-      const e = 1 - Math.pow(1 - u.k, 2), walking = u.k < .98, q = ((beat + u.off) % 1 + 1) % 1, hop = still || st.party ? 0 : Math.sin(q * Math.PI) * (.07 + st.mood * .17) * u.hop;
-      g.position.set(THREE.MathUtils.lerp(u.away, u.home.x, e), hop, u.home.z); g.rotation.y = walking ? -Math.sign(u.away) * 1.2 * (1 - e) : st.party ? 0 : Math.sin((beat + i) * Math.PI / 2) * .22; g.rotation.z = st.party ? 0 : Math.sin(beat * Math.PI + i) * .06 * st.mood;
+      const e = 1 - Math.pow(1 - u.k, 2), walking = u.k < .98, q = ((beat + u.off) % 1 + 1) % 1, hop = still || st.dance ? 0 : Math.sin(q * Math.PI) * (.07 + st.mood * .17) * u.hop;
+      g.position.set(THREE.MathUtils.lerp(u.away, u.home.x, e), hop, u.home.z); g.rotation.y = walking ? -Math.sign(u.away) * 1.2 * (1 - e) : st.dance ? 0 : Math.sin((beat + i) * Math.PI / 2) * .22; g.rotation.z = st.dance ? 0 : Math.sin(beat * Math.PI + i) * .06 * st.mood;
       const up = st.mood > .72 ? 2.5 + Math.sin(beat * Math.PI * 2 + i) * .35 : .25 + Math.sin(beat * Math.PI + i) * .3; u.L.rotation.z += (-up - u.L.rotation.z) * Math.min(1, dt * 9); u.R.rotation.z += (up - u.R.rotation.z) * Math.min(1, dt * 9);
     });
     this.placeCrowd();
     this.stallsUpdate(dt, T, beat, pulse, st);
-    this.festival(dt, T, st.party || (st.live && st.order >= ORDERS.length - 1));
-    const dancing = st.party && !still ? 1 : 0; // the whole crowd dances at the end (crowd.js recordDance)
+    this.festival(dt, T, st.party || st.festive || (st.live && st.order >= ORDERS.length - 1));
+    const dancing = st.dance && !still ? 1 : 0; // the whole crowd dances at the end (crowd.js recordDance)
     for (const { o } of this.troupe || []) { const u = o.userData.u; if (!o.userData.loop) continue; u.uDance.value += (dancing - u.uDance.value) * Math.min(1, dt * 5); if (u.uDance.value < .002) u.uDance.value = 0; u.uLoop.value += dt / o.userData.loop; }
 
     this.rain += ((st.rain ? 1 : 0) - this.rain) * Math.min(1, dt * 1.6); this.rainL.material.opacity = this.rain * .6; this.rainL.visible = this.rain > .02;
     if (this.rainL.visible) { const p = this.drops; for (let i = 1; i < p.length; i += 3) p[i] -= 13 * dt; for (let i = 0; i < p.length; i += 6) if (p[i + 1] < 0) { p[i + 1] += 8; p[i + 4] += 8; } this.rainL.geometry.attributes.position.needsUpdate = true; }
-    const warm = Math.min(1, st.crowd / 24) * (1 - this.rain * .6);
-    this.bulbs.forEach((m, i) => { m.emissiveIntensity = (.5 + warm * 2.4) * (i % 2 === Math.floor(beat) % 2 ? 1 + pulse * .7 : .8); }); this.lit.count = Math.min(this.panes, Math.ceil(warm * this.panes));
-    for (const g of this.signs || []) { const u = g.userData, on = warm * this.signs.length > u.order + .5 ? 1 : 0; u.k = Math.max(0, Math.min(1, u.k + (on - u.k > 0 ? dt * 2 : -dt * 3))); g.visible = u.k > 0; if (!g.visible) continue; const flick = u.k < 1 && Math.sin(T * 47 + u.order * 3) > .2 ? .25 : 1; g.material.opacity = u.k * flick * (still ? 1 : .8 + (u.order % 2 === Math.floor(beat) % 2 ? pulse * .2 : 0)) * (1 - this.rain * .2); } this.dark.count = this.panes - this.lit.count;
+    const warm = Math.min(1, st.crowd / 24) * (1 - this.rain * .6), far = this.stage ? .55 : 0; // the fair is lit even before anyone comes
+    this.bulbs.forEach((m, i) => { m.emissiveIntensity = (.5 + Math.max(warm, far) * 2.4) * (i % 2 === Math.floor(beat) % 2 ? 1 + pulse * .7 : .8); }); this.lit.count = Math.min(this.panes, Math.ceil(warm * this.panes));
+    if (!this.stage) for (const g of this.signs || []) { const u = g.userData, on = warm * this.signs.length > u.order + .5 ? 1 : 0; u.k = Math.max(0, Math.min(1, u.k + (on - u.k > 0 ? dt * 2 : -dt * 3))); g.visible = u.k > 0; if (!g.visible) continue; const flick = u.k < 1 && Math.sin(T * 47 + u.order * 3) > .2 ? .25 : 1; g.material.opacity = u.k * flick * (still ? 1 : .8 + (u.order % 2 === Math.floor(beat) % 2 ? pulse * .2 : 0)) * (1 - this.rain * .2); } this.dark.count = this.panes - this.lit.count;
     // The power cut (last bar of the rain): the lights flicker out, only the cart lamp and the rings glow; on the next order everything slams back on.
     if (st.dark && !this.darkOn) { this.darkOn = true; this.darkT = 0; } else if (!st.dark && this.darkOn) { this.darkOn = false; this.relit = 1; this.kickAmt = 1; }
     this.darkT += dt; this.relit = Math.max(0, this.relit - dt * 1.4);
     const D = this.darkOn ? (still || this.darkT > .56 || this.darkT < .16 ? 1 : this.darkT < .34 ? .3 : 1) : 0, lit = 1 - D, glow = this.relit * this.relit;
-    this.hemi.intensity = (1.6 + warm * 1.1 - this.rain * .5) * (1 - D * .8) + glow * 1.2; this.key.intensity = (80 + pulse * 14) * (1 - D * .55) + glow * 70;
+    // a quiet street: everything off, even the cart lamp, until somebody lights the burner (lampK)
+    this.hushK += ((st.hush || 0) - this.hushK) * Math.min(1, dt * 1.7); const H = this.hushK, L = st.hush ? this.lampK += ((st.lamp ?? 1) - this.lampK) * Math.min(1, dt * 5) : this.lampK = 1; this.fire.visible = L > .25;
+    this.hemi.intensity = (1.6 + Math.max(warm, far) * 1.1 - this.rain * .5) * (1 - D * .8) * (1 - H * .68) + glow * 1.2; this.key.intensity = (80 + pulse * 14) * (1 - D * .55) * (H > .01 ? .06 + .94 * L : 1) + glow * 70;
     const disco = !still && (st.party || (st.live && st.order >= ORDERS.length - 1 && now > 0)) ? 1 : 0; this.discoK = (this.discoK || 0) + (disco - (this.discoK || 0)) * Math.min(1, dt * 2);
     if (disco && Math.floor(beat) !== this.lastBeat) { this.lastBeat = Math.floor(beat); this.kickAmt = Math.max(this.kickAmt, .55); }
     this.beams.forEach((m, i) => { m.visible = this.discoK > .02; if (!m.visible) return; m.rotation.z = Math.sin(T * 1.3 + i * 1.7) * .55; m.rotation.x = .25 + Math.sin(T * .9 + i) * .12; m.material.opacity = this.discoK * (.2 + pulse * .2); m.material.color.copy(BEAM[(((Math.floor(beat) + i) % 4) + 4) % 4]); });
-    this.backs.forEach((l, i) => { l.intensity = 26 * lit + glow * 40 + this.discoK * (14 + pulse * 46); if (this.discoK > .01) l.color.setHSL(((Math.floor(beat) * .19 + i * .5) % 1 + 1) % 1, .85, .58); else l.color.copy(this.backCol[i]); });
+    this.backs.forEach((l, i) => { l.intensity = 26 * lit * (1 - H * .82) + glow * 40 + this.discoK * (14 + pulse * 46); if (this.discoK > .01) l.color.setHSL(((Math.floor(beat) * .19 + i * .5) % 1 + 1) % 1, .85, .58); else l.color.copy(this.backCol[i]); });
+    this.soloK += ((st.solo >= 0 ? 1 : 0) - this.soloK) * Math.min(1, dt * (st.solo >= 0 ? 1.6 : 20)); { const l = this.backs[1]; if (this.soloK > .02) { l.position.set(SEAT[3][0] + .5, 3.35 + this.lift[3], SEAT[3][2] + 1.5); l.color.copy(this.warmLamp); l.intensity = 13 * this.soloK + glow * 40; } else l.position.copy(this.backAt[1]); } // one warm lamp on Grandpa while he plays in the dark, borrowed from the back of the street
+    if (H > .01) this.bulbs.forEach(m => { m.emissiveIntensity *= 1 - H * .92; });
     if (D || glow) { this.bulbs.forEach(m => { m.emissiveIntensity = m.emissiveIntensity * lit + glow * 5; }); for (const g of this.signs || []) g.material.opacity *= lit; if (D > .5) { this.lit.count = 0; this.dark.count = this.panes; } }
-    this.s.background.copy(this.bg0).multiplyScalar(1 - D * .65);
+    this.s.background.copy(this.bg0).multiplyScalar((1 - D * .65) * (1 - H * .5));
     this.kickAmt = Math.max(0, this.kickAmt - dt * 7); const sway = still ? 0 : 1;
+    if (this.fair.g.visible) this.fair.update(dt, T, beat, pulse, st, this.portrait, D);
+    if (this.sparks.o.visible) this.sparks.update(T, this.r.domElement.height * .5 / Math.tan(this.cam.fov * Math.PI / 360) );
     // at the street party the camera rises and steps back over the cart, so the whole dancing soi shows instead of a row of heads behind the band
-    this.partyK = st.party && !still ? Math.min(1, (this.partyK || 0) + dt / 2.6) : 0; const pk = this.partyK * this.partyK * (3 - 2 * this.partyK);
-    this.cam.position.copy(this.base).addScaledVector(this.partyMove, pk); this.cam.position.x += Math.sin(T * .35) * .16 * sway; this.cam.position.y += -this.kickAmt * .035 * sway; this.cam.lookAt(LOOK.lerpVectors(this.look, this.partyLook, pk));
+    const c = this.cut, P = this.camP, Q = this.camL; c.t = Math.min(c.d, c.t + dt); const ck = ease(c.t / c.d); this.shotAt(c.to, P, Q); P.lerpVectors(c.p, P, ck); if (c.from === 'fair' && ck < 1) P.z += Math.sin(ck * Math.PI) * 1.8; /* swings out in front of the cart roof on the way down */ Q.lerpVectors(c.l, Q, ck);
+    const shift = c.s + ((c.to === 'title' ? 1 : 0) - c.s) * ck; if (shift !== this.shift) this.lens(shift);
+    this.cam.position.copy(P); this.cam.position.x += Math.sin(T * .35) * .16 * sway; this.cam.position.y += -this.kickAmt * .035 * sway; this.cam.lookAt(LOOK.copy(Q));
     if (T - this.shade > this.shadeGap) { this.shade = T; this.key.shadow.needsUpdate = true; }
+    if (!this.drawn?.[this.stage] && (this.stage ? this.fairReady : this.ready)) { (this.drawn ??= [])[this.stage] = true; this.rehearse(); }
     this.r.render(this.s, this.cam); this.drawPip(dt);
   }
+  // Draws everything this stage will ever show once, hidden or not, just before a normal frame covers it up. The graphics card prepares a thing the first
+  // time it is drawn, and that cost up to 90 ms in the middle of the song whenever a neighbour, a dish or a crowd arrived.
+  rehearse() {
+    for (let i = 0; i < 9; i++) if (!this.pool[i].length) { const g = this.buildFood(Math.floor(i / 3), i % 3); g.visible = false; g.userData = { key: i }; this.pool[i].push(g); }
+    this.band.forEach(n => new THREE.Box3().setFromObject(n.g)); // a skinned figure's size is worked out once and kept: the LIVE close-up needs it at once
+    this.s.traverse(shade); const hid = [], whole = [], none = [], skip = new Set(this.stage ? this.soiOnly : [this.fair.g]);
+    const walk = o => { if (skip.has(o)) return; if (!o.visible) { hid.push(o); o.visible = true; } if (o.frustumCulled) { whole.push(o); o.frustumCulled = false; } if (o.isInstancedMesh && !o.count) { none.push(o); o.count = 1; } o.children.forEach(walk); }; walk(this.s);
+    this.key.shadow.needsUpdate = true; this.r.render(this.s, this.cam);
+    hid.forEach(o => { o.visible = false; }); whole.forEach(o => { o.frustumCulled = true; }); none.forEach(o => { o.count = 0; }); this.key.shadow.needsUpdate = true;
+  }
+  // a firework over the street, where this screen shows sky
+  firework(big = 1) { const tall = this.portrait, z = -17, w = tall ? 5.2 : 10.5, up = this.cut.to === 'fair' && !tall ? .7 : 0; if (still) return; this.sparks.u.uNow.value = performance.now() / 1000; this.sparks.burst(rnd(-w, w), (tall ? rnd(8.5, 13) : rnd(6.3, 7.6)) + up, z, ['#ff5a8a', '#ffd34d', '#5ff0d0', '#8f9dff', '#ff9a4d'][Math.random() * 5 | 0], Math.round(70 * big), 5.2 * big); }
   photo() { // the street as it is now, without the score card on top, for the end-of-song photo
     const src = this.r.domElement, tall = src.height > src.width, w = tall ? 720 : 1280, h = tall ? 1280 : 720, c = document.createElement('canvas'); c.width = w; c.height = h;
     this.r.render(this.s, this.cam); const k = Math.max(w / src.width, h / src.height); c.getContext('2d').drawImage(src, (w - src.width * k) / 2, (h - src.height * k) / 2, src.width * k, src.height * k); // drawn straight after rendering, so the picture is still there
     return c;
   }
   vanish(notes) { for (const n of notes) { const g = this.food.get(n); if (g) { this.drop(g); this.food.delete(n); } } }
-  clear() { this.pip = null; document.getElementById('pip')?.classList.remove('in'); this.festK = 0; for (const g of this.food.values()) this.drop(g); this.food.clear(); this.people.forEach(g => { g.userData.k = 0; }); this.serving.length = 0; this.cooking = -1; this.dishes.forEach(g => { g.visible = false; }); this.band.forEach(n => { n.k = 0; }); this.notesUp.forEach(s => { s.visible = false; }); }
+  clear() { this.pip = null; this.soloK = 0; this.darkOn = false; this.relit = 0; this.backs[1].position.copy(this.backAt[1]); document.getElementById('pip')?.classList.remove('in'); for (const g of this.food.values()) this.drop(g); this.food.clear(); this.serving.length = 0; this.cooking = -1; this.dishes.forEach(g => { g.visible = false; }); this.notesUp.forEach(s => { s.visible = false; }); }
 }

@@ -1,34 +1,66 @@
 // Timing, judging, score and the on-screen text.
-import { Band, buildChart, ORDERS, LEAD_IN, BAR, BEAT, SONG_END, DARK } from './song.js';
+import { Band, buildChart, useSong, song, ORDERS, STARTS, BAR, BEAT, SONG_END, DARK, SOLO } from './song.js';
+import { NAME, PARTY, OPENING, TASTE, SALTY, TO_THE_FAIR, ENDINGS } from './story.js';
+import { FAIR } from './models.js';
 import { Round, bias } from './rules.js';
 import { Lesson, LESSONS } from './learn.js';
 import { Scene, LANE_COLORS } from './scene.js';
 
 const $ = id => document.getElementById(id), params = new URLSearchParams(location.search);
 const auto = params.has('auto'); // plays itself, for recording and tests
-const store = { get(k) { try { return localStorage.getItem('soi.' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('soi.' + k, v); } catch { /* private mode */ } } };
+const kept = {}, store = { get(k) { try { return localStorage.getItem('soi.' + k) ?? kept[k] ?? null; } catch { return kept[k] ?? null; } }, set(k, v) { kept[k] = String(v); try { localStorage.setItem('soi.' + k, v); } catch { /* storage is blocked in some embeds and private windows: kept in memory for this visit */ } } };
 const shown = {}, put = (id, v) => { if (shown[id] !== v) { shown[id] = v; $(id).textContent = v; } }; // touching the page costs time even when nothing changes
 const PRAISE = ['Aroi!', 'Saep!', 'Perfect'];
 
 const scene = new Scene($('c'));
 let band = null, mode = 'title', now = -2, offset = +(store.get('offset') || 0) / 1000;
 let round = new Round([]), sizzle = null, warned = false, count = 0;
+let stage = (params.get('stage') ?? store.get('stage')) === '1' ? 1 : 0; // 0 the soi, 1 the temple fair. The song only changes when a night starts, because the score card still talks about the last one
 let lesson = null, level = store.get('level') === 'easy' ? 'easy' : 'normal', taps = [], offered = false; // taps = how far off each hit was since the timing was last set
 const touch = matchMedia('(pointer: coarse)').matches;
-const view = name => { document.body.className = name + (lesson ? ' learn' : ''); };
+const view = name => { document.body.className = name + (lesson ? ' learn' : '') + (name === 'play' && reel ? ' tale' : ''); };
 
 function reset(fresh) {
   round = fresh; quiet(); warned = offered = false; fingers.clear(); band.playing = round.playing;
-  scene.clear(); for (const id of ['ticket', 'banner', 'fixToast']) $(id).classList.remove('in'); clearTimeout(bt); $('count').textContent = ''; hud();
+  scene.clear(); reel = null; speak(); for (const id of ['ticket', 'banner', 'fixToast']) $(id).classList.remove('in'); clearTimeout(bt); $('count').textContent = ''; hud();
 }
 async function begin(fresh, practice) {
   uncover(); clearInterval(count); band ??= new Band(); await band.ac.resume(); reset(fresh); band.start(practice); now = -.25; mode = 'play';
-  view('play'); $('c').focus();
+  scene.film('cook', 1.8); view('play'); $('c').focus();
 }
-function start() { lesson = null; store.set('learned', 1); return begin(new Round(buildChart(level === 'easy'), level), false); }
-async function practice() { const r = new Round([], 'practice'); lesson = new Lesson(r); await begin(r, true); lessonTicket(); }
+// The first visit: the story, then the practice. After that the title goes straight to the night that is picked.
+async function open() {
+  if (auto || store.get('learned')) return start(); if (busy) return; busy = true; wake(); useSong(0); scene.setStage(0); // it begins in the soi, whichever night is picked
+  if (!store.get('story0')) await film(OPENING, 'story0'); busy = false; return practice();
+}
+let busy = false; const wake = () => { band ??= new Band(); return band.ac.resume(); }; // called right in the click: phones only let sound start there
+async function start() {
+  if (busy) return; busy = true; wake(); if (mode === 'play') { quiet(); mode = 'wait'; } lesson = null; store.set('learned', 1); clearInterval(count); // skipping the practice: its beat stops here, the fair may still have to load
+  if (stage && !scene.fairReady) { cover('Setting up the temple fair'); await scene.loadFair((k, n) => { $('loadBar').style.transform = `scaleX(${.04 + .92 * k / n})`; }); }
+  useSong(stage); scene.setStage(stage); if (covered) { await frames(3); uncover(); }
+  const key = 'story' + stage; if (auto || !store.get(key)) await film(stage ? TO_THE_FAIR : OPENING, key);
+  busy = false; return begin(new Round(buildChart(level === 'easy'), level), false);
+}
+const frames = n => new Promise(ok => { const f = () => n-- ? requestAnimationFrame(f) : ok(); f(); });
+async function practice() { if (busy) return; wake(); useSong(0); scene.setStage(0); const r = new Round([], 'practice'); lesson = new Lesson(r); await begin(r, true); lessonTicket(); }
+
+/* ---------- the short scenes (story.js) ---------- */
+let reel = null, set = PARTY; // the scene being played and what the street looks like in it
+function roll(cues, done) { reel = { cues, i: 0, t: 0, done, at: performance.now() }; }
+function turn(t) {
+  const r = reel; r.t = t; while (r.i < r.cues.length && r.cues[r.i][0] <= t) { act(r.cues[r.i++][1]); if (reel !== r) return; }
+  if (r.i >= r.cues.length) { reel = null; r.done?.(); }
+}
+function act(c) {
+  if (c.set) set = { ...set, ...c.set }; if (c.shot) scene.film(c.shot, c.secs); if (c.sound) band[c.sound](c.arg); if (c.fire) { scene.firework(c.fire); band.firework(); } if ('say' in c) speak(...(c.say || []));
+}
+function speak(who, words) {
+  const el = $('tale'); el.classList.toggle('in', !!words); if (!words) return; $('taleWho').textContent = NAME[who] || ''; $('taleSay').textContent = words; if (who) band.talk(who, words);
+}
+function film(cues, key) { return new Promise(done => { set = PARTY; mode = 'story'; scene.clear(); roll(cues, () => { store.set(key, 1); speak(); done(); }); view('story'); $('skipTale').focus({ preventScroll: true }); }); }
+function skipTale() { if (!reel || mode === 'play' || performance.now() - reel.at < 500) return; const r = reel; reel = null; speak(); r.done?.(); }
 function lessonTicket() {
-  const l = lesson.now; $('num').textContent = `Practice ${lesson.i + 1} of ${LESSONS.length}`; $('dish').textContent = l.name; $('tip').textContent = touch ? l.touch : l.keys; $('ticket').classList.add('in');
+  const l = lesson.now; $('num').textContent = `Grandpa's lesson ${lesson.i + 1} of ${LESSONS.length}`; $('dish').textContent = l.name; $('tip').textContent = touch ? l.touch : l.keys; $('ticket').classList.add('in');
 }
 function learned(gone) {
   scene.vanish(gone); band.cheer(.4);
@@ -40,7 +72,13 @@ function ready() {
   mode = 'ready'; quiet(); lesson = null; store.set('learned', 1);
   setLevel(shaky ? 'easy' : level); view('ready'); showFix(); $('readyGo').focus();
 }
-function setLevel(l) { level = l; store.set('level', l); document.querySelectorAll('.level input').forEach(i => { i.checked = i.value === l; }); }
+function setStage(k) { stage = k; store.set('stage', String(k)); document.querySelectorAll('.stage input').forEach(i => { i.checked = +i.value === k; }); $('go').textContent = $('readyGo').textContent = k ? 'Go to the fair' : 'Open the cart'; const b = +(store.get(bestKey(k, level)) || 0); $('bestLine').textContent = b ? `Best ${b.toLocaleString('en-US')}` : ''; $('about').textContent = ABOUT[k]; if (k) prefetch(); preview(); }
+const ABOUT = ['Grandpa\u2019s old cart on an empty street. Cook on the beat. Every dish you serve wins a neighbour, and every neighbour brings a sound.', 'The next night, across town. A faster song, five new dishes, and a Ferris wheel that lights up as the band grows.'];
+// The picked place stands behind the title as soon as it is there.
+async function preview() { if (mode !== 'title' || busy || !scene.ready) return; if (stage) { await scene.loadFair(); if (mode !== 'title' || busy) return; } scene.setStage(stage); }
+const bestKey = (k, l) => [['best2', 'bestEasy'], ['fair', 'fairEasy']][k][l === 'easy' ? 1 : 0];
+let fetched = false; function prefetch() { if (fetched || scene.fairReady) return; fetched = true; for (const n of FAIR) fetch(`models/${n}.glb`, { priority: 'low' }).catch(() => {}); } // the fair's models come while the player is still choosing or reading the score
+function setLevel(l) { level = l; store.set('level', l); document.querySelectorAll('.level input').forEach(i => { i.checked = i.value === l; }); setStage(stage); }
 
 /* ---------- timing help ---------- */
 function showFix() {
@@ -62,14 +100,14 @@ function clock(dt) {
 const moment = stamp => stamp ? now + Math.max(-.05, Math.min(.1, (stamp - last) / 1000)) : now;
 function press(lane, stamp) {
   flashKey(lane, true);
-  if (mode !== 'play') return;
+  if (mode !== 'play' || (reel && now > SOLO[0] && now < SOLO[1] - 1)) return; // tapping along while the two talk costs nothing
   const r = round.press(lane, moment(stamp));
   if (r.type !== 'hit') { scene.hit(lane, null, 0); band.dud(lane); if (r.type === 'stray') { taps.length = Math.max(0, taps.length - 2); tell(r.more); } hud(); return; } // wild tapping says nothing about timing
   const { n, q, d } = r; if (!auto) { taps.push(d); if (taps.length > 40) taps.shift(); if (taps.length % 5 === 0) showFix(); } band.play(lane, n.f, q); scene.hit(lane, n, q);
   if (n.len) { quiet(); sizzle = band.sustain(n.f, n.t + n.len - now); }
   if (!n.pair || lane === 0) say(n.pair ? 1 : lane, n.pair ? 'Together!' : n.len ? 'Hold' : q === 2 ? PRAISE[round.combo % 3] : d < 0 ? 'Early' : 'Late', q === 2 ? LANE_COLORS[lane] : '#fff6e0');
   if (round.combo % 25 === 0) { band.cheer(.4); if (!$('banner').classList.contains('in')) banner(round.combo + ' in a row!', ''); }
-  if (n.final) band.cheer(1);
+  if (n.final) band.cheer(1); if (song.fair && n.pair && lane === 0 && round.order >= ORDERS.length - 1) { scene.firework(.8); band.firework(); }
   tell(r.more); hud(); if (lesson) study([r]);
 }
 function release(lane, stamp) { flashKey(lane, false); if (mode !== 'play') return; const r = round.release(lane, moment(stamp)); if (r) tell([r, ...r.more]); hud(); }
@@ -85,28 +123,33 @@ function tell(events) {
     if (e.type === 'broke') { quiet(); band.dud(1); say(1, 'Too soon', '#ff8f9c'); }
     if (e.type === 'left') banner(NAMES[e.who] + ' walked off', winHint(), true);
     if (e.type === 'back') { banner(NAMES[e.who] + ' is back', ''); band.cheer(.4); }
-    if (e.type === 'served') { scene.serve(e.i, e.stars); band.cheer(e.stars / 4); if (e.stars) banner(ORDERS[e.i].joins, '\u2605'.repeat(e.stars) + '\u2606'.repeat(3 - e.stars)); else banner('They sent it back', '\u2606\u2606\u2606', true); }
+    if (e.type === 'served') {
+      const o = ORDERS[e.i], rest = song.rest?.after === e.i, stars = '\u2605'.repeat(e.stars) + '\u2606'.repeat(3 - e.stars); scene.serve(e, !rest); band.cheer(e.stars / 4);
+      if (rest) { roll(e.stars ? TASTE : SALTY, () => { speak(); if (mode === 'play') view('play'); }); view('play'); $('banner').classList.remove('in'); } // the talk in the dark takes over from the score
+      else if (e.joins) { banner(o.joins, stars + (o.says ? ' \u201c' + o.says + '\u201d' : ''), false, 2800); if (o.says) band.talk(['iceman', 'auntie', 'rider', 'grandpa', 'dog'][e.n], o.says, band.ac.currentTime + .7, 1, .6); }
+      else banner('They sent it back', stars, true);
+    }
+    if (e.type === 'gather' && e.back.length) { banner('They all come running back', ''); band.cheer(.6); }
     if (e.type === 'order') ticket(e.i);
   }
 }
 const NAMES = ['The ice-cream man', 'The noodle auntie', 'The motorbike', 'Grandpa', 'The soi dog'], winHint = () => round.k.winBack + ' in a row wins them back';
 let tipAt = -1;
 function ticket(i) {
-  tipAt = -1; const o = ORDERS[i]; scene.setDish(o ? i : -1);
+  tipAt = -1; const o = ORDERS[i]; scene.setDish(o ? i : -1); if (round.order === ORDERS.length - 1 && song.fair) scene.firework(1.2);
   $('dish').textContent = o ? o.dish : 'Encore'; $('num').textContent = o ? `Order ${i + 1} of ${ORDERS.length}, for ${o.who}` : 'One more time'; $('ticket').classList.add('in'); if (!o) $('tip').textContent = 'Everybody play';
 }
 function finish() {
-  mode = 'over'; quiet(); const r = round, total = r.notes.length, acc = r.accuracy(), s = Math.round(r.score), bk = r.level === 'easy' ? 'bestEasy' : 'best2', best = +(store.get(bk) || 0), band5 = r.playing.filter(Boolean).length;
+  mode = 'over'; quiet(); const r = round, total = r.notes.length, acc = r.accuracy(), s = Math.round(r.score), bk = bestKey(song.fair ? 1 : 0, r.level), best = +(store.get(bk) || 0), band5 = r.playing.filter(Boolean).length;
   if (s > best && !auto) store.set(bk, s);
-  $('endTitle').textContent = ['A quiet night', 'A duet in the soi', 'Word is getting around', 'A proper street party', 'The soi has a band', 'The whole soi is playing'][band5];
-  $('endScore').textContent = s.toLocaleString('en-US'); $('endBest').textContent = s > best ? 'New best' : 'Best ' + best.toLocaleString('en-US');
+  $('endTitle').textContent = (song.fair ? ['A quiet night', 'A duet at the fair', 'The fair is waking up', 'A proper temple fair', 'The fair has a band', 'The whole fair is playing'] : ['A quiet night', 'A duet in the soi', 'Word is getting around', 'A proper street party', 'The soi has a band', 'The whole soi is playing'])[band5];
+  $('endScore').textContent = s.toLocaleString('en-US'); $('endBest').textContent = s > best ? 'New best' : best ? 'Best ' + best.toLocaleString('en-US') : '';
   $('endAcc').textContent = Math.round(acc * 100) + '%'; $('endCombo').textContent = r.maxCombo; $('endCrowd').textContent = band5 + ' of 5';
   $('endList').replaceChildren(...ORDERS.map((o, i) => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span'), st = r.stars[i] || 0; a.textContent = o.dish; b.textContent = '\u2605'.repeat(st) + '\u2606'.repeat(3 - st); b.setAttribute('aria-label', st + ' of 3 stars'); li.append(a, b); return li; }));
-  // a few seconds of street party before the score card, if anyone is left to dance (any key or tap skips it)
-  if (band5) band.party(); // the band plays on through the street party, then fades under the score card
-  if (band5 && !calm) { view('party'); band.cheer(1); banner(band5 === 5 ? 'The whole soi is dancing!' : 'The soi is dancing!', ''); clearTimeout(partyT); partyT = setTimeout(endCard, 4200); } else endCard();
+  $('again').textContent = song.fair ? 'Cook again' : 'Next night: the temple fair'; $('other').textContent = song.fair ? 'Back to the soi' : 'Cook this night again'; if (!song.fair) prefetch();
+  // Everyone gets the party, however the cooking went: all five play, the street dances, Grandpa has the last word. The card after it keeps the real result.
+  band.playing = PARTY.playing; band.party(); band.cheer(1); banner(song.fair ? 'The whole fair is dancing!' : 'The whole soi is dancing!', '', false, 2400); roll(ENDINGS[song.fair ? 1 : 0], endCard); view('party');
 }
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let partyT;
 async function photo() { // a picture of the street party with the night's result written on it, saved or shared
   const c = scene.photo(), k = c.getContext('2d'), w = c.width, h = c.height, r = round, band5 = r.playing.filter(Boolean).length, u = w / 1280 * (w > h ? 1 : 1.6);
   const fade = k.createLinearGradient(0, h * .62, 0, h); fade.addColorStop(0, 'rgba(26,18,48,0)'); fade.addColorStop(1, 'rgba(26,18,48,.92)'); k.fillStyle = fade; k.fillRect(0, h * .6, w, h * .4);
@@ -120,19 +163,21 @@ async function photo() { // a picture of the street party with the night's resul
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   btn.textContent = 'Photo saved'; setTimeout(() => { btn.textContent = 'Save a photo'; }, 2500);
 }
-function endCard() { clearTimeout(partyT); if (mode !== 'over' || document.body.classList.contains('over')) return; band.fade(); view('over'); showFix(); $('again').focus(); }
+function endCard() { if (mode !== 'over' || document.body.classList.contains('over')) return; speak(); band.fade(); view('over'); showFix(); $('again').focus(); }
+function nextNight() { setStage(1); return start(); }
+function otherNight() { setStage(0); return start(); }
 
 /* ---------- text on screen ---------- */
 let scored = -1; function hud() { const s = Math.round(round.score); if (s !== scored) { scored = s; put('score', s.toLocaleString('en-US')); } put('combo', round.combo >= 5 ? round.combo + ' combo' : ''); }
 function say(lane, s, col) { const [px, y] = scene.point(lane), edge = innerWidth < 620 ? 78 : 100, x = Math.max(edge, Math.min(innerWidth - edge, px)), e = document.createElement('div'); e.className = 'say'; e.textContent = s; e.style.cssText = `left:${x}px;top:${y}px;color:${col}`; $('says').append(e); setTimeout(() => e.remove(), 700); }
-var bt; function banner(a, b, bad) { $('banner').classList.toggle('bad', !!bad); $('bannerA').textContent = a; $('bannerB').textContent = b; $('banner').classList.add('in'); clearTimeout(bt); bt = setTimeout(() => $('banner').classList.remove('in'), 1700); }
+var bt; function banner(a, b, bad, ms = 1700) { $('banner').classList.toggle('bad', !!bad); $('bannerA').textContent = a; $('bannerB').textContent = b; $('banner').classList.add('in'); clearTimeout(bt); bt = setTimeout(() => $('banner').classList.remove('in'), ms); }
 function flashKey(l, on) { document.querySelectorAll('.key')[l].classList.toggle('on', on); }
 
 /* ---------- input ---------- */
 const KEYS = { ArrowLeft: 0, KeyA: 0, KeyD: 0, ArrowDown: 1, ArrowUp: 1, KeyF: 1, KeyS: 1, Space: 1, ArrowRight: 2, KeyJ: 2, KeyK: 2, KeyL: 2 };
 addEventListener('keydown', e => {
   if (mode === 'sync') { if (e.code === 'Escape') syncClose(); else if (sync?.on && !e.repeat && e.code !== 'Tab') { e.preventDefault(); syncTap(e.timeStamp); } return; }
-  if (document.body.classList.contains('party')) { e.preventDefault(); endCard(); return; }
+  if (mode === 'story' || document.body.classList.contains('party')) { if (e.code === 'Escape' || (e.code === 'Enter' && !e.repeat)) { e.preventDefault(); skipTale(); } return; } // not on the cooking keys: many are still tapping when the song ends
   if (e.code === 'Escape') { if (mode === 'play' || mode === 'count') pause(); else if (mode === 'pause') resume(); return; }
   if (e.target.matches?.('input') || (mode !== 'play' && (e.code === 'Enter' || e.code === 'Space'))) return; // let buttons work
   if (e.code === 'KeyT' && $('fixToast').classList.contains('in')) { fix(); return; }
@@ -140,11 +185,11 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { if (e.code in KEYS) release(KEYS[e.code], e.timeStamp); });
 const fingers = new Map(); // which finger is on which station
-$('c').addEventListener('pointerdown', e => { e.preventDefault(); if (document.body.classList.contains('party')) return endCard(); if (mode !== 'play') return; const l = Math.min(2, Math.floor(e.clientX / innerWidth * 3)); fingers.set(e.pointerId, l); press(l, e.timeStamp); });
+$('c').addEventListener('pointerdown', e => { e.preventDefault(); if (mode !== 'play') return; const l = Math.min(2, Math.floor(e.clientX / innerWidth * 3)); fingers.set(e.pointerId, l); press(l, e.timeStamp); });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if (fingers.has(e.pointerId)) { release(fingers.get(e.pointerId), e.timeStamp); fingers.delete(e.pointerId); } });
 $('c').addEventListener('contextmenu', e => e.preventDefault());
-$('photo').onclick = () => { photo().catch(() => {}); }; $('go').onclick = () => store.get('learned') || auto ? start() : practice(); $('again').onclick = $('readyGo').onclick = $('skip').onclick = start; $('practice').onclick = $('practice2').onclick = practice; $('resume').onclick = resume; $('restart').onclick = () => lesson ? practice() : start();
-document.querySelectorAll('.level input').forEach(i => { i.onchange = () => setLevel(i.value); }); setLevel(level); document.querySelectorAll('.fix').forEach(b => { b.onclick = fix; }); $('pauseBtn').onclick = pause;
+$('photo').onclick = () => { photo().catch(() => {}); }; $('go').onclick = open; $('readyGo').onclick = $('skip').onclick = start; $('again').onclick = nextNight; $('other').onclick = otherNight; $('skipTale').onclick = skipTale; $('practice').onclick = $('practice2').onclick = practice; $('resume').onclick = resume; $('restart').onclick = () => lesson ? practice() : start();
+document.querySelectorAll('.stage input').forEach(i => { i.onchange = () => setStage(+i.value); }); document.querySelectorAll('.level input').forEach(i => { i.onchange = () => setLevel(i.value); }); setLevel(level); document.querySelectorAll('.fix').forEach(b => { b.onclick = fix; }); $('pauseBtn').onclick = pause;
 function showOffset() { $('offVal').textContent = (offset > 0 ? '+' : '') + Math.round(offset * 1000) + ' ms'; $('off').value = Math.round(offset * 1000); }
 $('off').oninput = e => { offset = e.target.value / 1000; taps = []; showFix(); store.set('offset', e.target.value); showOffset(); }; showOffset();
 
@@ -200,10 +245,22 @@ addEventListener('resize', () => scene.resize());
 
 /* ---------- first visit ---------- */
 // The street stays under a cover until every model is in and its dances are recorded, then it is drawn a few times out of sight,
-// so the first thing seen is the finished soi, not stand-in shapes that jump and stutter while 57 models arrive.
+// so the first thing seen is the finished soi, not stand-in shapes that jump and stutter while 50 models arrive.
 let covered = true, warm = 0; const coverT0 = performance.now();
 scene.onStep = (k, n) => { if (k < 0) { $('loadSays').textContent = 'The neighbours are learning their dances'; $('loadBar').style.transform = 'scaleX(.96)'; } else $('loadBar').style.transform = `scaleX(${.04 + .86 * k / n})`; };
-function uncover() { if (!covered) return; covered = false; const c = $('loading'); c.classList.add('gone'); setTimeout(() => c.remove(), 700); if (mode === 'title') $('go').focus(); }
+function uncover() { if (!covered) return; covered = false; $('loading').classList.add('gone'); if (mode === 'title') { $('go').focus(); preview(); } $('reload').hidden = !(scene.loaded?.missing > 6); }
+// Every kind of lettering and the LIVE frame, drawn once over the cover far too faint to see. The browser builds its drawing programs the first time it meets
+// thick outlined letters or a soft shadow, and without this the picture froze for up to 90 ms when the first neighbour joined.
+async function dryRun() {
+  const d = document.createElement('div'); d.id = 'dry'; d.setAttribute('aria-hidden', 'true');
+  const add = (id, cls, ...text) => { const e = $(id).cloneNode(true); e.className = cls; e.querySelectorAll('strong,b,p,span,small').forEach((x, i) => { if (text[i]) x.textContent = text[i]; }); if (!e.children.length) e.textContent = text[0]; d.append(e); };
+  add('hud', '', 'Order 1 of 5, for the ice-cream man', 'Som Tam', 'Ring the bell to serve'); add('banner', 'in', 'The ice-cream man rings in', '\u2605\u2605\u2605 \u201cSmells like the old days.\u201d'); add('banner', 'in bad', 'Losing them...', '\u2605\u2606 Steady now'); add('tale', 'in', 'Grandpa', 'Who taught you my tom yum?'); add('count', '', '3'); add('pip', 'in', 'LIVE'); add('keys', '');
+  d.querySelector('#ticket').className = 'in'; Object.assign(d.querySelector('#pip').style, { left: '40%', top: '30%', width: '260px', height: '170px' }); ['Perfect', 'Saep!', 'Early', 'Dropped it'].forEach((t, i) => { const e = document.createElement('div'); e.className = 'say'; e.textContent = t; e.style.cssText = `left:${20 + i * 20}%;top:80%;color:${['#ffc93c', '#ff9a7a', '#fff', '#ff9aa8'][i]}`; d.append(e); });
+  for (const y of ['0', '80%']) { const e = document.createElement('div'); e.style.cssText = `position:fixed;left:0;right:0;top:${y};height:11vh;background:#0b0a1c`; d.append(e); } // the film bars
+  document.body.append(d); try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]); await frames(8); } finally { d.remove(); }
+}
+function cover(says) { covered = true; $('loadSays').textContent = says; $('loadBar').style.transform = 'scaleX(.04)'; $('loading').classList.remove('gone'); }
+$('reload').onclick = () => location.reload(); // shown when many models never arrived, even after three more tries each
 
 /* ---------- loop ---------- */
 let last = performance.now(), slow = [], work = 0;
@@ -214,24 +271,29 @@ function tick(dt) {
     if (lesson) { lesson.feed(now); const ev = round.advance(now); tell(ev); study(ev); band.mood(1); $('bar').style.transform = `scaleX(${lesson.endAt < Infinity ? 1 : lesson.got / lesson.now.need})`; wokLabel(); if (lesson.done) ready(); }
     else {
     tell(round.advance(now)); hud();
-    const i = round.order, o = ORDERS[i], at = now / BAR - LEAD_IN, bar = Math.floor(at) - i * 8;
+    if (reel && now >= SOLO[0]) turn(now - SOLO[0]);
+    const i = round.order, o = ORDERS[i], at = i < 0 ? 0 : now / BAR - STARTS[i], bar = Math.floor(at);
     if (o && bar !== tipAt) { tipAt = bar; if (o.tips[bar]) $('tip').textContent = o.tips[bar]; }
     if (now >= DARK[0] && now < DARK[0] + .4 && !round.darkSaid) { round.darkSaid = true; banner('Power cut!', 'Cook by the glow of the rings'); }
     if (round.strikes > 3.2 && round.playing.some(Boolean)) { if (!warned) { warned = true; banner('Losing them...', 'Steady now', true); } } else if (round.strikes < 2) warned = false;
-    band.mood(round.mood); $('bar').style.transform = `scaleX(${o ? Math.max(0, Math.min(1, at / 8 - i)) : i < 0 ? 0 : 1})`;
+    band.mood(round.mood); $('bar').style.transform = `scaleX(${o ? Math.max(0, Math.min(1, at / 8)) : i < 0 ? 0 : 1})`;
     wokLabel();
     if (now > SONG_END) finish();
     }
-  } else if (mode === 'title' || mode === 'over' || mode === 'ready' || mode === 'sync') { now += dt; if (mode === 'over' && band?.partying) band.pump(); }
-  const was = mode === 'sync' ? sync?.back : mode, title = was === 'title' || was === 'ready', stopped = mode === 'pause' || mode === 'count';
+  } else if (mode === 'title' || mode === 'over' || mode === 'ready' || mode === 'sync' || mode === 'story') {
+    if (band?.partying && (mode === 'over' || mode === 'story')) { clock(dt); band.pump(); } else now += dt; if (reel) turn(reel.t + dt);
+    if (mode === 'over' && round.playing.every(Boolean) && document.body.classList.contains('party') && Math.floor(now / BEAT / 2) !== boom) { boom = Math.floor(now / BEAT / 2); scene.firework(); if (boom % 2) band.firework(); }
+  }
+  const was = mode === 'sync' ? sync?.back : mode, stopped = mode === 'pause' || mode === 'count';
   if (covered && !scene.ready && performance.now() - coverT0 < 30000) return; // nothing to see yet: leave the time to the loading
-  scene.update(now, stopped ? 0 : dt, { notes: round.notes, held: round.held, crowd: title ? 3 : round.crowd, rain: mode === 'play' && !!ORDERS[round.order]?.rain, dark: (mode === 'play' || stopped) && !lesson && now >= DARK[0] && now < DARK[1], mood: title ? .5 : round.mood, live: mode === 'play' || stopped, party: was === 'over', playing: title ? TITLE_BAND : round.playing, order: title ? -1 : round.order, cooked: round.order >= 0 && round.order < ORDERS.length ? round.points(round.order) : 0 });
-  if (covered && ++warm > 2) uncover(); // three frames drawn under the cover: shaders and pictures are on the card before anyone sees them
+  const show = was === 'title' ? PARTY : was === 'story' ? set : null, over = was === 'over', live = mode === 'play' || stopped, solo = live && !lesson && now >= SOLO[0] && now < SOLO[1] ? now - SOLO[0] : -1, hot = live && song.fair && round.order > 0 && round.mood > .62;
+  scene.update(now, stopped ? 0 : dt, { notes: round.notes, held: round.held, rain: live && !lesson && !!ORDERS[round.order]?.rain, dark: live && !lesson && now >= DARK[0] && now < DARK[1], solo, live, party: over, dance: over || hot, crowd: over ? Math.max(14, round.crowd) : round.crowd, mood: round.mood, playing: over ? PARTY.playing : round.playing, order: round.order, cooked: round.order >= 0 && round.order < ORDERS.length ? round.points(round.order) : 0, ...(show && { ...show, order: -1 }) });
+  if (covered && warm < 3 && ++warm > 2) dryRun().then(uncover); // three frames drawn under the cover: shaders and pictures are on the card before anyone sees them
 }
 function wokLabel() {
   const soon = round.held[1] || round.notes.some(n => n.len && !n.state && n.t - now < BEAT * 2 && n.t > now - .1); put('wokKey', soon ? 'Hold' : 'Toss'); $('wokKey').parentElement.classList.toggle('hold', !!soon);
 }
-const TITLE_BAND = [true, true, true, true, true];
+let boom = -1;
 const phone = params.has('report') ? { gaps: [], sent: false } : null; // phone test over home Wi-Fi: send the frame times back to serve.mjs once the song ends
 function report() {
   const s = [...phone.gaps].sort((x, y) => x - y), at = k => +s[Math.min(s.length - 1, Math.floor(s.length * k))].toFixed(1); phone.sent = true;
@@ -242,5 +304,5 @@ function report() {
   box.textContent = `Test report (tap to close)\nloaded in ${r.loaded} s\nframes ${r.frames}, median ${r.median} ms, p95 ${r.p95}, p99 ${r.p99}, worst ${r.worst}\nslow frames: ${r.slow.length} ${r.slow.slice(0, 8).map(x => x[0] + 's ' + x[1] + 'ms').join(', ')}\nsound delay from browser: output ${r.sound[0]} ms, base ${r.sound[1]} ms; timing ${r.timing} ms\nscreen ${r.screen.join(' x ')}\n${r.agent}`;
   box.onclick = () => box.remove(); document.body.append(box);
 }
-requestAnimationFrame(function frame(t) { const gap = t - last, dt = Math.min(.05, Math.max(0, gap / 1000)); if (phone) { if (!phone.loaded && scene.loaded) phone.loaded = (performance.now() / 1000).toFixed(1); if (mode === 'play' && gap < 250) phone.gaps.push(gap); if (mode === 'over' && !phone.sent && phone.gaps.length > 100) report(); } if (gap > 40 && mode === 'play') slow.push([+now.toFixed(1), Math.round(gap), Math.round(work)]); last = t; if (mode === 'play' && gap < 250) scene.pace(gap); const t0 = performance.now(); tick(dt); work = performance.now() - t0; requestAnimationFrame(frame); });
-if (params.has('debug')) window.SOI = { syncTap, get sync() { return sync; }, seek(t) { for (const n of round.notes) if (n.t < t) { n.state = 2; n.done = true; } band.t0 = band.ac.currentTime - t; band.next = Math.ceil(t / (BEAT / 4)); now = t; for (let i = 0; i < ORDERS.length; i++) tell(round.advance(Math.min(t, (LEAD_IN + i * 8) * BAR + .1))); }, press, release, get lesson() { return lesson; }, taps: () => taps, offset: () => offset, state: () => ({ mode, level: round.level, now, slow, score: round.score, combo: round.combo, maxCombo: round.maxCombo, counts: round.counts, crowd: round.crowd, order: round.order, stars: round.stars, mood: round.mood, errs: round.errs, playing: round.playing, strikes: round.strikes }), scene, get band() { return band; } };
+requestAnimationFrame(function frame(t) { const gap = t - last, dt = Math.min(.05, Math.max(0, gap / 1000)); if (phone) { if (!phone.loaded && scene.loaded) phone.loaded = (performance.now() / 1000).toFixed(1); if (mode === 'play' && gap < 250) phone.gaps.push(gap); if (mode === 'over' && !phone.sent && phone.gaps.length > 100) report(); } if (gap > 40 && mode === 'play') slow.push([+now.toFixed(1), Math.round(gap), Math.round(work)]); last = t; if ((mode === 'play' || mode === 'title' || mode === 'story') && !covered && gap < 250) scene.pace(gap); const t0 = performance.now(); tick(dt); work = performance.now() - t0; requestAnimationFrame(frame); });
+if (params.has('debug')) window.SOI = { syncTap, get sync() { return sync; }, seek(t) { for (const n of round.notes) if (n.t < t) { n.state = 2; n.done = true; } band.t0 = band.ac.currentTime - t; band.next = Math.ceil(t / (BEAT / 4)); now = t; for (const b of STARTS) tell(round.advance(Math.min(t, b * BAR + .1))); tell(round.advance(t)); }, act, film, get reel() { return reel; }, set mode(m) { mode = m; }, press, release, get lesson() { return lesson; }, taps: () => taps, offset: () => offset, state: () => ({ mode, level: round.level, now, slow, score: round.score, combo: round.combo, maxCombo: round.maxCombo, counts: round.counts, crowd: round.crowd, order: round.order, stars: round.stars, mood: round.mood, errs: round.errs, playing: round.playing, strikes: round.strikes }), scene, get band() { return band; } };

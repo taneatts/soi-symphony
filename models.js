@@ -6,6 +6,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // Add a name here once models/<name>.glb is finished. Anything not listed, or that fails to load, keeps its simple shape.
 const READY = ['cart', 'mortar', 'pestle', 'wok', 'bell', 'iceman', 'handbell', 'auntie', 'bamboo', 'rider', 'grandpa', 'khaen', 'dog', 'dish0', 'dish1', 'dish2', 'dish3', 'dish4', 'student', 'office', 'grandma', 'traveller', 'kid', 'vendor', 'builder', 'teen', 'uncle', 'girl', 'food0', 'food1', 'food2', 'food3', 'food4', 'food5', 'food6', 'food7', 'food8', 'house0', 'house1', 'house2', 'pole', 'tuktuk', 'table', 'stool', 'caddy', 'stove', 'plant', 'lantern', 'cat', 'fruitcart', 'garland', 'balloons', 'icecart', 'noodlestall', 'taxistand', 'speakers', 'sleepdog'];
+// the temple fair (stage 2, fair.js). Loaded only when somebody goes there, so the first visit stays as short as before.
+export const FAIR = ['dish5', 'dish6', 'dish7', 'dish8', 'dish9', 'cabin', 'temple', 'gamestall', 'carousel', 'soundtruck'];
 
 // size: [axis, length in the game]. turn: [x, y, z] in radians to face the player. at: where its foot sits.
 // foot: 'bottom', 'top', or how far up it is held (0 to 1). twin: draw it twice, this far apart, for a khaen's two rows of pipes.
@@ -30,6 +32,10 @@ export const SLOTS = {
   bamboo: { size: ['y', .62], foot: .2, tone: .6 },
   khaen: { size: ['y', 1.15], foot: .31, twin: .085, tone: .6 },
   dish0: { size: ['x', .94], tone: .6 }, dish1: { size: ['x', .94], tone: .6 }, dish2: { size: ['x', .86], tone: .6 }, dish3: { size: ['x', .86], tone: .6 }, dish4: { size: ['x', 1.14], tone: .6 },
+  dish5: { size: ['x', 1.0], tone: .6 }, dish6: { size: ['x', 1.0], tone: .6 }, dish7: { size: ['x', .72], tone: .6, at: [0, .08, 0] }, dish8: { size: ['x', 1.06], tone: .7 }, dish9: { size: ['x', 1.1], tone: .6 },
+  // the fair behind the cart (fair.js). They light themselves a little, like floodlit rides
+  cabin: { size: ['y', 1.5], foot: 'top', tone: .62, plain: true, glow: .22 }, temple: { size: ['x', 9.5], tone: .6, plain: true, glow: .3 }, gamestall: { size: ['x', 3.1], tone: .4, plain: true, glow: .13 },
+  carousel: { size: ['x', 4.4], tone: .6, plain: true, glow: .28 }, soundtruck: { size: ['x', 4.9], tone: .5, glow: .35, turn: [0, -Math.PI / 2, 0] },
   // the falling food, three for each station (scene.js buildFood): lime, chilli, garlic / prawn, fried egg, noodles / three bowls. 'max' = the longest side, foot .5 = turns about its middle
   food0: { size: ['max', .44], foot: .5, glow: .3 }, food1: { size: ['max', .6], foot: .5, glow: .3 }, food2: { size: ['max', .44], foot: .5, glow: .3 },
   food3: { size: ['max', .5], foot: .5, glow: .3 }, food4: { size: ['max', .54], foot: .5, glow: .3 }, food5: { size: ['max', .5], foot: .5, glow: .3 },
@@ -76,19 +82,27 @@ export function unpack(root) {
     if (g.attributes.normal) g.normalizeNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
   });
 }
-export async function loadModels(renderer, camera, scene, put, step = () => {}) {
-  const extra = new URLSearchParams(location.search).get('try'), names = [...new Set([...READY, ...(extra ? extra.split(',') : [])])].filter(n => SLOTS[n]);
+let env, mirror; const nap = ms => new Promise(r => setTimeout(r, ms));
+// Metal needs something to reflect: a plain lit room, drawn once. Its drawing programs are built off to the side first, with the same target it is drawn into.
+const reflect = renderer => mirror ??= (async () => {
+  const room = new RoomEnvironment(), to = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType }), pm = new THREE.PMREMGenerator(renderer);
+  renderer.setRenderTarget(to); const built = renderer.compileAsync(room, new THREE.PerspectiveCamera()); renderer.setRenderTarget(null); await built.catch(() => {});
+  env = pm.fromScene(room, .04).texture; pm.dispose(); to.dispose();
+})();
+export async function loadModels(renderer, camera, scene, put, step = () => {}, list = READY) {
+  const extra = list === READY && new URLSearchParams(location.search).get('try'), names = [...new Set([...list, ...(extra ? extra.split(',') : [])])].filter(n => SLOTS[n]);
   if (!names.length) return [];
-  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(new RoomEnvironment(), .04).texture; pm.dispose(); // metal needs something to reflect
+  const lit = reflect(renderer);
   const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
   let done = 0; const got = await Promise.all(names.map(async n => {
     try {
-      const f = await L.loadAsync(`models/${n}.glb`); unpack(f.scene); const g = fit(f.scene, SLOTS[n]); g.userData.clips = f.animations;
+      let f; for (let k = 1; !f; k++) try { f = await L.loadAsync(`models/${n}.glb`); } catch (e) { if (k > 3) throw e; await nap(350 * k * k); } // a dropped connection or a short memory: three more tries over about five seconds
+      await lit; unpack(f.scene); const g = fit(f.scene, SLOTS[n]); g.userData.clips = f.animations;
       g.traverse(o => { if (!o.isMesh) return; if (SLOTS[n].plain) { const s = o.material; o.material = new THREE.MeshLambertMaterial({ map: s.map, color: s.color }); s.dispose(); } if (o.isSkinnedMesh) o.frustumCulled = false; o.castShadow = o.receiveShadow = true; for (const m of [o.material].flat()) { if ('envMap' in m && !SLOTS[n].plain) { m.envMap = env; m.envMapIntensity = .45; } if (SLOTS[n].tone) m.color.multiplyScalar(SLOTS[n].tone); if (SLOTS[n].glow && m.map) { m.emissive.set('#fff'); m.emissiveMap = m.map; m.emissiveIntensity = SLOTS[n].glow; } for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap]) if (t) { t.anisotropy = 4; renderer.initTexture(t); } } });
       await renderer.compileAsync(g, camera, scene); // ready before it is shown, so nothing stutters
       g.traverse(o => { if (o.isMesh) for (const mt of [].concat(o.material)) for (const k of ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (mt[k]) renderer.initTexture(mt[k]); }); // pictures too: a stall appearing mid-song cost a 50 ms frame uploading its own
       step(++done, names.length); return [n, g];
     } catch (e) { console.warn('model not loaded, keeping the simple shape:', n, e.message); step(++done, names.length); return null; }
   }));
-  const ok = new Map(got.filter(Boolean)); for (const [n, g] of ok) put(n, g, SLOTS[n], ok); return [...ok.keys()];
+  const ok = new Map(got.filter(Boolean)); for (const [n, g] of ok) put(n, g, SLOTS[n], ok); return Object.assign([...ok.keys()], { missing: names.length - ok.size });
 }

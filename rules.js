@@ -1,5 +1,5 @@
 // Judging, score, orders and which neighbours are playing. No drawing, no sound, so simulate.mjs can use it too.
-import { ORDERS, LEAD_IN, BAR } from './song.js';
+import { ORDERS, STARTS, BAR, orderOf } from './song.js';
 
 // How kind the game is. Timing in seconds; patience = strikes before a neighbour walks off; winBack = clean hits in a row that bring one back.
 export const LEVELS = {
@@ -21,8 +21,8 @@ export class Round {
     this.level = level; this.k = LEVELS[level];
     this.notes = notes.map(n => ({ ...n, state: 0 }));
     this.score = 0; this.combo = 0; this.maxCombo = 0; this.counts = [0, 0, 0]; this.mood = .6; this.crowd = 0; this.strikes = 0;
-    this.order = -1; this.stars = []; this.errs = []; this.held = [null, null, null]; this.strays = ORDERS.map(() => 0);
-    this.playing = ORDERS.map(() => false); this.away = [];
+    this.order = -1; this.done = 0; this.stars = []; this.errs = []; this.held = [null, null, null]; this.strays = ORDERS.map(() => 0);
+    this.playing = [false, false, false, false, false]; this.away = []; // by seat in the band (n in song.js), not by order
   }
   press(lane, at) {
     const n = this.notes.find(n => !n.state && n.lane === lane && Math.abs(n.t - at) < this.k.good);
@@ -48,8 +48,8 @@ export class Round {
   mult() { return 1 + Math.min(this.combo, 50) / 50; }
   strike(v) {
     this.strikes += v; if (this.strikes < this.k.patience) return [];
-    this.strikes = 0; const who = this.playing.lastIndexOf(true); if (who < 0) return [];
-    this.playing[who] = false; this.away.push(who); return [{ type: 'left', who }];
+    this.strikes = 0; const o = [...ORDERS].reverse().find(o => this.playing[o.n] && !o.always); if (!o) return []; // the last to join is the first to go. Grandpa stays: he came for more than the food
+    this.playing[o.n] = false; this.away.push(o.n); return [{ type: 'left', who: o.n }];
   }
   // Everything that happens because time passed.
   advance(now) {
@@ -57,13 +57,19 @@ export class Round {
     for (const n of this.held) if (n && now >= n.t + n.len) out.push(this.held_(n));
     for (const n of this.notes) { if (n.t > now) break; if (!n.state && now - n.t > this.k.good) { n.state = -1; this.counts[0]++; this.combo = 0; this.mood = Math.max(0, this.mood - .075); out.push({ type: 'miss', n }, ...this.strike(1)); } }
     if (this.level === 'practice') return out;
-    const i = Math.min(ORDERS.length, Math.floor((now / BAR - LEAD_IN + .02) / 8));
-    if (i > this.order) {
-      const prev = this.order; this.order = i;
-      if (prev >= 0) { const stars = this.grade(prev); this.stars[prev] = stars; this.crowd = Math.min(30, this.crowd + stars * 2); if (stars) this.playing[prev] = true; out.push({ type: 'served', i: prev, stars }); }
-      out.push({ type: 'order', i });
-    }
+    const bar = now / BAR + .02, i = orderOf(bar);
+    while (this.done < ORDERS.length && bar >= STARTS[this.done] + 8) out.push(this.serve(this.done++)); // an order goes out after its eight bars; the next may start later (the rest in the middle of the night)
+    if (i > this.order) { this.order = i; if (i === ORDERS.length - 1) out.push(this.gather()); out.push({ type: 'order', i }); }
     return out;
+  }
+  serve(i) {
+    const stars = this.grade(i), { n, always } = ORDERS[i], joins = stars > 0 || !!always; this.stars[i] = stars; this.crowd = Math.min(30, this.crowd + stars * 2); if (joins) this.playing[n] = true;
+    return { type: 'served', i, n, stars, joins };
+  }
+  // The last order brings everyone back, whoever walked off and whoever sent their dish back: nobody should miss the whole street playing.
+  gather() {
+    const back = ORDERS.slice(0, -1).map(o => o.n).filter(n => !this.playing[n]); for (const n of back) this.playing[n] = true;
+    this.away = []; this.strikes = 0; this.crowd = Math.max(this.crowd, 12); return { type: 'gather', back };
   }
   points(i) { // share of the order cooked so far, 0 to 1
     const all = this.notes.filter(n => n.order === i);
