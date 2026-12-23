@@ -195,8 +195,8 @@ export class Band {
   step(i, t) {
     if (this.practice) { const s = i % 16; if (s % 4 === 0) this.kick(t); if (s % 4 === 2) this.hiss('highpass', 7500, 1, t, .05, .16); if (s % 8 === 0) this.bass(hz(-24 + (i % 32 < 16 ? 0 : 3)), t, .3); if (s === 4 || s === 12) this.khaen([0, 7, 12], t, .13, .04); return; }
     if (i >= PARTY_FROM) return this.partyStep(i - PARTY_FROM, t);
-    const bar = Math.floor(i / 16), s = i % 16, oi = orderOf(bar), bi = walk(bar), root = ROOTS[bi], third = THIRD[bi]; if (bar > TOTAL_BARS) return;
-    if (bar === TOTAL_BARS) { const r = ROOTS[7]; if (s === 0) { this.kick(t); this.khaen([0, 7, 12, 12 + THIRD[7], 19].map(n => n + r), t, BAR * 1.2, .07); this.osc('sine', hz(r - 24), t, 1.6, .5); if (song.fair) this.crash(t); if (this.playing[4]) this.bark(t + BEAT * 2, 1.15); } return; }
+    const bar = Math.floor(i / 16), s = i % 16, oi = orderOf(bar), bi = walk(bar), root = ROOTS[bi], third = THIRD[bi];
+    if (bar >= TOTAL_BARS) return this.lastBell(i - TOTAL_BARS * 16, t);
     if (oi < 0) { if (s % 4 === 0) this.hiss('highpass', 6000, 1, t, .05, s === 0 ? .3 : .16); if (bar === LEAD_IN - 1 && s % 4 === 0) this.osc('triangle', s === 12 ? 1320 : 880, t, .07, .2); return; }
     if (s === 0 && bar < STARTS[oi] + 8 && (bi === 0 || bi === 4)) { this.cook.gain.setTargetAtTime(song.cook[oi], t, .5); this.stage.gain.setTargetAtTime(oi === RAINY && bi < 4 ? .55 : STAGE[oi], t, .5); }
     if (oi < ORDERS.length && bar >= STARTS[oi] + 8) return this.solo(bar - STARTS[oi] - 8, s, t);
@@ -220,6 +220,13 @@ export class Band {
   }
   crash(t) { this.hiss('highpass', 2500, .5, t, 1.6, .5, this.out, 6000); this.osc('sine', 110, t, .5, .7, this.out, 40); }
 
+  // The last bell rings out over the chord. Then the street claps for more, a few hands first and soon everybody, and a roll on the drums lets the party in.
+  lastBell(k, t) {
+    if (k === 0) { const r = ROOTS[7]; this.kick(t); this.khaen([0, 7, 12, 12 + THIRD[7], 19].map(n => n + r), t, BAR * 1.2, .07); this.osc('sine', hz(r - 24), t, 1.6, .5); if (song.fair) this.crash(t); if (this.playing[4]) this.bark(t + BEAT * 2, 1.15); return; }
+    if ((song.fair ? [4, 8, 10, 12, 16, 20, 22] : [4, 8, 12, 16, 18, 20, 22]).includes(k)) this.hands(t, k / 22);
+    if (k >= 16) { const u = (k - 16) / 7; this.hiss('bandpass', 1900, .8, t, .07, .08 + u * .3); this.osc('triangle', 200, t, .06, .06 + u * .2, this.tone, 170); if (k % 4 === 0) this.kick(t); }
+  }
+  hands(t, many) { for (let i = 0, n = 4 + Math.round(many * 8); i < n; i++) { const f = 1000 + Math.random() * 1300, x = t + Math.random() * .03; this.hiss('bandpass', f, 1.1, x, .06, .8 + many * .1, this.out); this.hiss('bandpass', f, 1.1, x + .012, .1, .4, this.send); } } // a crowd clapping together, never quite at once
   // The rest in the middle of the night. Two bars of rain while they talk (story.js); then Grandpa plays the tune of the soi alone in the dark.
   // The others come in behind him, still muffled, like people walking back down the street, and a riser brings the lights up.
   solo(b, s, t) {
