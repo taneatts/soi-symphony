@@ -214,7 +214,7 @@ export class Scene {
     for (const lane of [0, 1, 2]) for (const off of [-.25, .25]) for (let j = 1; j <= 20; j++) { const q = j / 20; this.path(v, lane, FLIGHT * (1 - q), X[lane] * 1.22 + off); r.copy(v); r.x += .5 * Math.min(1, q * 5); v.project(this.cam); r.project(this.cam); const R = Math.abs(r.x - v.x) * W / 2; box.push([(v.x + 1) * W / 2, (1 - v.y) * H / 2, R]); }
     const gap = 14, pts = document.getElementById('points'), hud = Math.max(pts.offsetTop + document.getElementById('score').offsetHeight + 26, low('pauseBtn')) + 14, /* 26: the combo line, which is empty when a streak has not started */ right = Math.max(...box.map(([x, , R]) => x + R)) + 10, out = [];
     { const w = Math.min(300, W - gap - right), h = Math.min(w * 1.15, H * .5); if (w >= 96) out.push([W - gap - w, hud, w, h]); }
-    { const y = (W / H <= 1.25 || (H <= 520 && W <= 640) ? low('banner') : Math.max(hud, low('banner'))) + 12; for (let h = Math.min(290, H * .4); h >= 72; h -= 4) { const w = Math.min(h * 1.5, W - 2 * gap), x = W - gap - w; if (box.every(([a, b, R]) => a + R < x || b - R > y + h + 6)) { out.push([x, y, w, h]); break; } } }
+    { const y = (W / H <= 1.25 || (H <= 520 && W < 600) ? low('banner') : Math.max(hud, low('banner'))) + 12; for (let h = Math.min(290, H * .4); h >= 72; h -= 4) { const w = Math.min(h * 1.5, W - 2 * gap), x = W - gap - w; if (box.every(([a, b, R]) => a + R < x || b - R > y + h + 6)) { out.push([x, y, w, h]); break; } } }
     return out.sort((a, b) => b[2] * b[3] - a[2] * a[3])[0]?.map(Math.round) || null;
   }
   drawPip(dt) {

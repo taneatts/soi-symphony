@@ -68,14 +68,17 @@
 </section>
 
 <section id="overScreen" class="screen">
+  <div class="part">
   <h2 id="endTitle"></h2>
   <p id="endScore"></p><p id="endBest"></p>
   <dl><div><dt>Accuracy</dt><dd id="endAcc"></dd></div><div><dt>Best combo</dt><dd id="endCombo"></dd></div><div><dt>Neighbours playing</dt><dd id="endCrowd"></dd></div></dl>
   <ul id="endList"></ul>
+  </div><div class="part">
   <button class="fix" hidden></button><p class="fixed" role="status"></p>
   <fieldset class="level pick"><legend class="sr">Difficulty</legend><label><input type="radio" name="l3" value="easy"><span>Easy</span></label><label><input type="radio" name="l3" value="normal"><span>Normal</span></label></fieldset>
   <button id="again" class="cta">Cook again</button>
   <div class="links"><button id="other" class="plain">Cook this night again</button><button id="photo" class="plain" aria-live="polite">Save a photo</button><button id="practice2" class="plain">Practice the moves</button><button class="plain syncBtn">Sound check</button></div>
+  </div>
 </section>
 <div id="pip" aria-hidden="true"><span>LIVE</span></div>
 <div id="loading"><h1>Soi Symphony</h1><p id="loadSays" role="status">Setting up the cart</p><div class="bar"><b id="loadBar"></b></div><span class="dots" aria-hidden="true"><s></s><s></s><s></s></span></div>
