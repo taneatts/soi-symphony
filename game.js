@@ -24,8 +24,10 @@ function reset(fresh) {
   round = fresh; quiet(); warned = offered = false; fingers.clear(); band.playing = round.playing;
   scene.clear(); reel = null; speak(); for (const id of ['ticket', 'banner', 'fixToast']) $(id).classList.remove('in'); clearTimeout(bt); $('count').textContent = ''; hud();
 }
+// The band is made once. When a phone takes the sound away in the middle of a song (a call, an alarm), the clock of the music stops too: pause, so there is a button to go on with.
+function tuned() { if (!band) { band = new Band(); band.ac.addEventListener('statechange', () => { if (mode === 'play' && band.ac.state !== 'running') pause(); }); } return band; }
 async function begin(fresh, practice) {
-  uncover(); clearInterval(count); band ??= new Band(); await band.ac.resume(); reset(fresh); band.start(practice); now = -.25; mode = 'play';
+  uncover(); clearInterval(count); await tuned().ac.resume(); reset(fresh); band.start(practice); now = -.25; mode = 'play';
   scene.film('cook', 1.8); view('play'); $('c').focus();
 }
 // The first visit: the story, then the practice. After that the title goes straight to the night that is picked.
@@ -33,7 +35,7 @@ async function open() {
   if (auto || store.get('learned')) return start(); if (busy) return; busy = true; wake(); useSong(0); scene.setStage(0); // it begins in the soi, whichever night is picked
   if (!store.get('story0')) await film(OPENING, 'story0'); busy = false; return practice();
 }
-let busy = false; const wake = () => { band ??= new Band(); return band.ac.resume(); }; // called right in the click: phones only let sound start there
+let busy = false; const wake = () => tuned().ac.resume(); // called right in the click: phones only let sound start there
 async function start() {
   if (busy) return; busy = true; wake(); if (mode === 'play') { quiet(); mode = 'wait'; } lesson = null; store.set('learned', 1); clearInterval(count); // skipping the practice: its beat stops here, the fair may still have to load
   if (stage && !scene.fairReady) { cover('Setting up the temple fair'); await scene.loadFair((k, n) => { $('loadBar').style.transform = `scaleX(${.04 + .92 * k / n})`; }); }
@@ -199,7 +201,7 @@ $('off').oninput = e => { offset = e.target.value / 1000; taps = []; showFix(); 
 const SYNC = { gap: .75, clicks: 12, skip: 2 }; let sync = null; // 80 a minute, so a tap belongs to one click even with a slow headset
 function syncOpen() { sync = { back: mode }; mode = 'sync'; view('sync'); $('syncTip').hidden = false; $('syncDots').textContent = ''; $('syncSays').textContent = ''; $('syncGo').textContent = 'Start'; $('syncGo').hidden = false; $('syncBack').textContent = 'Back'; $('syncGo').focus(); }
 async function syncStart() {
-  band ??= new Band(); await band.ac.resume(); const ac = band.ac; if (mode !== 'sync') return;
+  await tuned().ac.resume(); const ac = band.ac; if (mode !== 'sync') return;
   clearTimeout(band.fadeT); band.partying = false; band.out.gain.cancelScheduledValues(0); band.out.gain.value = .62;
   sync.bus?.disconnect(); sync.bus = ac.createGain(); sync.bus.connect(band.out);
   const t0 = ac.currentTime + .9; sync.clicks = Array.from({ length: SYNC.clicks }, (_, i) => t0 + i * SYNC.gap); sync.taps = []; sync.on = true;
@@ -228,18 +230,19 @@ function syncClose() {
 }
 document.querySelectorAll('.syncBtn').forEach(b => { b.onclick = syncOpen; }); $('syncGo').onclick = syncStart; $('syncBack').onclick = syncClose;
 $('syncScreen').addEventListener('pointerdown', e => { if (e.target.closest('button')) return; e.preventDefault(); syncTap(e.timeStamp); });
+let stopped = 0; // the music's clock when the song was paused
 function pause() {
-  if (mode !== 'play' && mode !== 'count') return; clearInterval(count); mode = 'pause'; fingers.clear(); band.ac.suspend(); $('count').textContent = '';
+  if (mode !== 'play' && mode !== 'count') return; if (mode === 'play') stopped = band.ac.currentTime; clearInterval(count); mode = 'pause'; fingers.clear(); band.ac.suspend().catch(() => {}); $('count').textContent = '';
   for (const n of round.held) if (n) { round.held[n.lane] = null; n.done = true; } quiet(); // a hold cut short by the pause is forgiven
   view('pause'); showFix(); $('resume').focus();
 }
 // Three beats to get your hands back before the music moves.
 function resume() {
   if (mode !== 'pause') return; mode = 'count'; view('play'); $('c').focus(); let left = 3; $('count').textContent = left;
-  count = setInterval(async () => { if (--left) { $('count').textContent = left; return; } clearInterval(count); $('count').textContent = ''; await band.ac.resume(); if (mode === 'count') mode = 'play'; }, BEAT * 1000);
+  count = setInterval(async () => { if (--left) { $('count').textContent = left; return; } clearInterval(count); $('count').textContent = ''; await band.ac.resume(); if (mode !== 'count') return; const ran = band.ac.currentTime - stopped; if (ran > .3) band.t0 += ran; /* a phone may start the clock again by itself when you come back to the page: the song still goes on from where it stopped */ mode = 'play'; }, BEAT * 1000);
 }
 // Build the instruments while the title is up, so the first press starts at once. The browser keeps them silent until then.
-(window.requestIdleCallback || setTimeout)(() => { try { band ??= new Band(); } catch { /* begin() tries again */ } });
+(window.requestIdleCallback || setTimeout)(() => { try { tuned(); } catch { /* begin() tries again */ } });
 addEventListener('blur', pause); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 addEventListener('resize', () => scene.resize());
 
@@ -304,5 +307,5 @@ function report() {
   box.textContent = `Test report (tap to close)\nloaded in ${r.loaded} s\nframes ${r.frames}, median ${r.median} ms, p95 ${r.p95}, p99 ${r.p99}, worst ${r.worst}\nslow frames: ${r.slow.length} ${r.slow.slice(0, 8).map(x => x[0] + 's ' + x[1] + 'ms').join(', ')}\nsound delay from browser: output ${r.sound[0]} ms, base ${r.sound[1]} ms; timing ${r.timing} ms\nscreen ${r.screen.join(' x ')}\n${r.agent}`;
   box.onclick = () => box.remove(); document.body.append(box);
 }
-requestAnimationFrame(function frame(t) { const gap = t - last, dt = Math.min(.05, Math.max(0, gap / 1000)); if (phone) { if (!phone.loaded && scene.loaded) phone.loaded = (performance.now() / 1000).toFixed(1); if (mode === 'play' && gap < 250) phone.gaps.push(gap); if (mode === 'over' && !phone.sent && phone.gaps.length > 100) report(); } if (gap > 40 && mode === 'play') slow.push([+now.toFixed(1), Math.round(gap), Math.round(work)]); last = t; if ((mode === 'play' || mode === 'title' || mode === 'story') && !covered && gap < 250) scene.pace(gap); const t0 = performance.now(); tick(dt); work = performance.now() - t0; requestAnimationFrame(frame); });
+requestAnimationFrame(function frame(t) { const gap = t - last, dt = Math.min(.05, Math.max(0, gap / 1000)); if (phone) { if (!phone.loaded && scene.loaded) phone.loaded = (performance.now() / 1000).toFixed(1); if (mode === 'play' && gap < 250) phone.gaps.push(gap); if (mode === 'over' && !phone.sent && phone.gaps.length > 100) report(); } if (gap > 40 && mode === 'play') slow.push([+now.toFixed(1), Math.round(gap), Math.round(work)]); last = t; if ((mode === 'play' || mode === 'title' || mode === 'story') && !covered && gap < 250) scene.pace(gap, mode === 'play'); const t0 = performance.now(); tick(dt); work = performance.now() - t0; requestAnimationFrame(frame); });
 if (params.has('debug')) window.SOI = { syncTap, get sync() { return sync; }, seek(t) { for (const n of round.notes) if (n.t < t) { n.state = 2; n.done = true; } band.t0 = band.ac.currentTime - t; band.next = Math.ceil(t / (BEAT / 4)); now = t; for (const b of STARTS) tell(round.advance(Math.min(t, b * BAR + .1))); tell(round.advance(t)); }, act, film, get reel() { return reel; }, set mode(m) { mode = m; }, press, release, get lesson() { return lesson; }, taps: () => taps, offset: () => offset, state: () => ({ mode, level: round.level, now, slow, score: round.score, combo: round.combo, maxCombo: round.maxCombo, counts: round.counts, crowd: round.crowd, order: round.order, stars: round.stars, mood: round.mood, errs: round.errs, playing: round.playing, strikes: round.strikes }), scene, get band() { return band; } };

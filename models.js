@@ -82,6 +82,13 @@ export function unpack(root) {
     if (g.attributes.normal) g.normalizeNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
   });
 }
+// Phones and tablets: the pictures of the models are halved, all but the paint of small ones. Everything at full size came to 430 MB of graphics memory and nearly as much
+// again beside it, and iPhones close a page that asks for too much. The neighbours and the cart keep their paint sharp, because the camera goes close to them.
+const PHONE = matchMedia('(pointer: coarse)').matches, CLOSE = new Set(['iceman', 'auntie', 'rider', 'grandpa', 'dog', 'cart']);
+function halve(t) {
+  const i = t.image; if (!(i?.width > 256) || t.userData.halved) return; const c = document.createElement('canvas'), k = c.getContext('2d', { willReadFrequently: true }); if (!k) return; // plain memory: a canvas on the graphics card would only be read back
+  c.width = i.width / 2; c.height = i.height / 2; k.imageSmoothingEnabled = true; k.imageSmoothingQuality = 'high'; k.drawImage(i, 0, 0, c.width, c.height); t.userData.halved = true; t.image = c; t.needsUpdate = true; i.close?.();
+}
 let env, mirror; const nap = ms => new Promise(r => setTimeout(r, ms));
 // Metal needs something to reflect: a plain lit room, drawn once. Its drawing programs are built off to the side first, with the same target it is drawn into.
 const reflect = renderer => mirror ??= (async () => {
@@ -98,7 +105,7 @@ export async function loadModels(renderer, camera, scene, put, step = () => {}, 
     try {
       let f; for (let k = 1; !f; k++) try { f = await L.loadAsync(`models/${n}.glb`); } catch (e) { if (k > 3) throw e; await nap(350 * k * k); } // a dropped connection or a short memory: three more tries over about five seconds
       await lit; unpack(f.scene); const g = fit(f.scene, SLOTS[n]); g.userData.clips = f.animations;
-      g.traverse(o => { if (!o.isMesh) return; if (SLOTS[n].plain) { const s = o.material; o.material = new THREE.MeshLambertMaterial({ map: s.map, color: s.color }); s.dispose(); } if (o.isSkinnedMesh) o.frustumCulled = false; o.castShadow = o.receiveShadow = true; for (const m of [o.material].flat()) { if ('envMap' in m && !SLOTS[n].plain) { m.envMap = env; m.envMapIntensity = .45; } if (SLOTS[n].tone) m.color.multiplyScalar(SLOTS[n].tone); if (SLOTS[n].glow && m.map) { m.emissive.set('#fff'); m.emissiveMap = m.map; m.emissiveIntensity = SLOTS[n].glow; } for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap]) if (t) { t.anisotropy = 4; renderer.initTexture(t); } } });
+      g.traverse(o => { if (!o.isMesh) return; if (SLOTS[n].plain) { const s = o.material; o.material = new THREE.MeshLambertMaterial({ map: s.map, color: s.color }); s.dispose(); } if (o.isSkinnedMesh) o.frustumCulled = false; o.castShadow = o.receiveShadow = true; for (const m of [o.material].flat()) { if ('envMap' in m && !SLOTS[n].plain) { m.envMap = env; m.envMapIntensity = .45; } if (SLOTS[n].tone) m.color.multiplyScalar(SLOTS[n].tone); if (SLOTS[n].glow && m.map) { m.emissive.set('#fff'); m.emissiveMap = m.map; m.emissiveIntensity = SLOTS[n].glow; } for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap]) if (t) { if (PHONE && !(t === m.map && (CLOSE.has(n) || t.image?.width <= 512))) halve(t); t.anisotropy = 4; renderer.initTexture(t); } } });
       await renderer.compileAsync(g, camera, scene); // ready before it is shown, so nothing stutters
       g.traverse(o => { if (o.isMesh) for (const mt of [].concat(o.material)) for (const k of ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (mt[k]) renderer.initTexture(mt[k]); }); // pictures too: a stall appearing mid-song cost a 50 ms frame uploading its own
       step(++done, names.length); return [n, g];

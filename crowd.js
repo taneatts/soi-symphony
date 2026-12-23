@@ -33,7 +33,7 @@ export function crowdMesh(model, { arms: [sx, sy, band], neck, tone = 1 }, count
     s.fragmentShader = 'uniform float uNeck; varying vec3 vTint; varying float vUp;\n' + s.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
       { vec3 q = sampledDiffuseColor.rgb; float hi = max(q.r, max(q.g, q.b)), lo = min(q.r, min(q.g, q.b)); // plain white cloth takes the shirt colour
-        float cloth = smoothstep(.62, .4, (hi - lo) / max(hi, .001)) * smoothstep(.12, .3, hi) * (1. - smoothstep(uNeck + .012, uNeck + .03, vUp));
+        float cloth = (1. - smoothstep(.4, .62, (hi - lo) / max(hi, .001))) * smoothstep(.12, .3, hi) * (1. - smoothstep(uNeck + .012, uNeck + .03, vUp));
         diffuseColor.rgb = mix(diffuseColor.rgb, vTint * min(1., hi * 1.15) * diffuse, cloth); }`);
   };
   const mesh = new THREE.InstancedMesh(geo, m, count); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.userData = { arm, tint, u }; return mesh;

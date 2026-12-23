@@ -223,9 +223,9 @@ export class Scene {
     const W = innerWidth, H = innerHeight; if (P.W !== W || P.H !== H) { P.at = this.pipPlace(); P.W = W; P.H = H; } if (!P.at) { el?.classList.remove('in'); return; }
     const [x0, y0, w0, h0] = P.at, k = Math.min(1, P.t / .25, (DUR - P.t) / .2), e = 1 - Math.pow(1 - k, 3), w = Math.max(2, Math.round(w0 * e)), h = Math.max(2, Math.round(h0 * e)), x = Math.round(x0 + (w0 - w) / 2), y = Math.round(y0 + (h0 - h) / 2);
     if (el) { el.classList.add('in'); el.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`; }
-    const b = P.box, c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3()), n = this.band[P.i].g.position, tall = Math.max(z.y, z.x * .8);
-    const aim = new THREE.Vector3(n.x, b.min.y + z.y * (P.i === 4 ? .62 : .74), n.z), D = tall * .64 + .45, side = P.i === 4 ? 0 : -Math.sign(n.x || 1) * .32, drift = P.t * .05; // close, from behind the counter, so the stations never block the face
-    this.pipCam.aspect = w0 / h0; this.pipCam.fov = 2 * Math.atan(.306 * Math.max(1, 1.08 * h0 / w0)) * 180 / Math.PI; this.pipCam.updateProjectionMatrix(); // a tall card sees more body, so the face still fits across
+    const b = P.box, c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3()), n = this.band[P.i].g.position, tall = Math.max(z.y, z.x * .8), dog = P.i === 4, open = .306 * Math.max(1, 1.08 * h0 / w0); // open: half the height of the picture at arm's length. A tall card sees more body, so the face still fits across
+    const aim = new THREE.Vector3(n.x, dog ? SEAT[4][1] + .64 : b.min.y + z.y * .74, n.z), D = dog ? .42 / open : tall * .64 + .45, side = dog ? 0 : -Math.sign(n.x || 1) * .32, drift = P.t * .05; // close, from behind the counter, so the stations never block the face
+    this.pipCam.aspect = w0 / h0; this.pipCam.fov = 2 * Math.atan(open) * 180 / Math.PI; this.pipCam.updateProjectionMatrix();
     this.pipCam.position.set(aim.x + side * D + drift * Math.sign(side || 1), aim.y + .18, aim.z + D * .95 - drift); this.pipCam.lookAt(aim);
     const r = this.r; r.setScissorTest(true); r.setScissor(x, H - y - h, w, h); r.setViewport(x, H - y - h, w, h); const flying = [...this.serving.map(d => d.g), ...this.food.values(), ...this.closing, this.tailS].filter(o => o.visible); flying.forEach(o => { o.visible = false; }); /* the dish on its way and the food falling to the bell would cross the face */ r.render(this.s, this.pipCam); flying.forEach(o => { o.visible = true; }); r.setScissorTest(false); r.setViewport(0, 0, W, H);
   }
@@ -393,7 +393,7 @@ export class Scene {
   }
 
   resize() {
-    const w = innerWidth, h = innerHeight, a = w / h; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, this.maxRatio ??= matchMedia('(pointer: coarse)').matches ? 1.5 : 2)); this.r.setSize(w, h, false);
+    const w = innerWidth, h = innerHeight, a = w / h; this.maxFull ??= matchMedia('(pointer: coarse)').matches ? 1.5 : 2; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, this.maxRatio ??= this.maxFull)); this.r.setSize(w, h, false);
     this.cam.aspect = a; this.portrait = a < .85; this.cam.fov = this.portrait ? 52 : 42;
     // keep all three stations in frame whatever the shape of the window
     const half = this.portrait ? 2.95 : 3.2, d = Math.max(6.4, half / (Math.tan(this.cam.fov * Math.PI / 360) * a));
@@ -416,7 +416,16 @@ export class Scene {
   lens(k = this.shift) { const W = innerWidth, H = innerHeight; this.shift = k; if (k < .002) { if (this.cam.view?.enabled) this.cam.clearViewOffset(); return; } this.portrait ? this.cam.setViewOffset(W, H, 0, -H * .17 * k, W, H) : this.cam.setViewOffset(W, H, -W * .17 * k, 0, W, H); } // on the title the picture moves aside for the words
   crowdIn(n) { this.people.forEach((g, i) => { g.userData.k = i < n ? 1 : 0; }); this.band.forEach(b => { b.k = 1; }); this.festK = 1; (this.stalls || []).forEach(m => { m.userData.k = 1; }); } // everyone already in place, for the title
   // when frames keep arriving late: first redraw shadows half as often, then step the resolution down
-  pace(gap) { this.avg = (this.avg ?? 16) * .97 + Math.min(gap, 100) * .03; if (this.avg > 21 && this.shadeGap < .03) { this.shadeGap = .03; this.hold = performance.now() + 2500; this.avg = 16; return; } if (this.avg > 22 && (this.maxRatio ?? 2) > 1 && performance.now() > (this.hold ?? 0)) { this.maxRatio = Math.max(1, Math.min(this.maxRatio ?? 2, devicePixelRatio || 1) - .25); this.hold = performance.now() + 2500; this.avg = 16; this.resize(); } }
+  // A browser saving the battery hands out 30 pictures a second however little there is to draw. So when even the lowest resolution comes at a steady 30, the full one is
+  // tried again, once and never during a song: if that is not slower it stays, else the lowest comes back at once.
+  pace(gap, busy) {
+    const t = performance.now(), full = Math.min(this.maxFull, devicePixelRatio || 1), set = r => { this.maxRatio = r; this.hold = t + 2500; this.resize(); };
+    this.avg = (this.avg ?? 16) * .97 + Math.min(gap, 100) * .03;
+    if (this.capped) { if (this.avg > 38) { this.capped = false; this.avg = 16; set(1); } else if (this.avg < 20) this.capped = false; return; }
+    if (!this.tried && !busy && this.maxRatio === 1 && full > 1 && t > this.hold && this.avg > 31.5 && this.avg < 35) { this.tried = this.capped = true; set(full); return; }
+    if (this.avg > 21 && this.shadeGap < .03) { this.shadeGap = .03; this.hold = t + 2500; this.avg = 16; return; }
+    if (this.avg > 22 && this.maxRatio > 1 && t > (this.hold ?? 0)) { this.avg = 16; set(Math.max(1, Math.min(this.maxRatio, devicePixelRatio || 1) - .25)); }
+  }
   // screen position above a station, for judgement text
   point(lane) { const v = new THREE.Vector3(X[lane], TOP - .12, 1.3).project(this.cam); return [(v.x * .5 + .5) * innerWidth, (-v.y * .5 + .5) * innerHeight]; }
 

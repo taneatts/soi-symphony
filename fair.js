@@ -82,7 +82,7 @@ export class Sparks {
     this.u = { uNow: { value: 0 }, uPx: { value: 1 } };
     const m = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
       vertexShader: 'attribute vec3 aVel, aTint; attribute vec2 aTime; uniform float uNow, uPx; varying vec3 vC; varying float vA; void main(){ float t = uNow - aTime.x; if (t < 0. || t > aTime.y) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; return; } vec3 p = position + aVel * (1. - exp(-2.6 * t)) / 2.6; p.y -= .55 * t * t; float k = 1. - t / aTime.y; vA = k * k; vC = aTint; vec4 v = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * v; gl_PointSize = uPx * (.16 + .1 * k) / -v.z; }',
-      fragmentShader: 'varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - .5) * 2.; float a = smoothstep(1., .1, d); gl_FragColor = vec4(mix(vC, vec3(1.), .5 * vA * a) * a * vA * 1.7, 1.); }' });
+      fragmentShader: 'varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - .5) * 2.; float a = 1. - smoothstep(.1, 1., d); gl_FragColor = vec4(mix(vC, vec3(1.), .5 * vA * a) * a * vA * 1.7, 1.); }' });
     this.o = new THREE.Points(g, m); this.o.frustumCulled = false; this.o.visible = false; this.o.renderOrder = 6; s.add(this.o); this.until = 0;
   }
   burst(x, y, z, color, count = 64, power = 5.2) {

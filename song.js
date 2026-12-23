@@ -138,6 +138,7 @@ export function buildChart(easy = false) {
 /* ---------- instruments ---------- */
 export class Band {
   constructor() {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* only Safari has it */ } // without this an iPhone set to silent plays the game without any sound
     const AC = window.AudioContext || window.webkitAudioContext;
     const ac = this.ac = new AC({ latencyHint: 'interactive' });
     this.out = ac.createGain(); this.out.gain.value = .62;
