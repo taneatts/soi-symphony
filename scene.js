@@ -12,6 +12,7 @@ const FEST = ['lantern', 'cat', 'fruitcart', 'garland', 'balloons']; // they arr
 const STREET = ['house0', 'house1', 'house2', 'pole', 'tuktuk', 'table', 'stool', 'caddy', 'stove', 'plant'];
 
 export const LANE_COLORS = ['#ff7a3d', '#ffc83d', '#4fe0c0'];
+const BEAM = ['#ff2fa0', '#12c8ff', '#ffa51f', '#a04bff'].map(c => new THREE.Color(c)); // party beams: greens and pale tones turn grey against the blue street
 const X = [-2.05, 0, 2.05], TOP = 1.0, FLIGHT = BEAT * 2.5;
 const SEAT = [[-3.85, 0, -1.6], [-1.03, 0, -1.6], [1.03, 0, -2], [3.85, 0, -1.6], [0, 4.1, -.72]], PLATE = [1.03, TOP, .82]; // where neighbours stand, where the dish is put together
 const MOUTH = [1.72, 1.56, 1.5];
@@ -201,17 +202,25 @@ export class Scene {
   setDish(i) { this.cooking = i; const g = this.dishes[i]; if (g) { g.position.set(...PLATE); g.scale.setScalar(1); g.visible = true; g.userData.layers.forEach((l, j) => { l.userData.k = j ? 0 : 1; }); if (g.userData.final) g.userData.final.userData.k = 0; } }
   serve(i, stars) { this.serving.push({ g: this.dishes[i], to: SEAT[i], t: 0, ok: stars > 0 }); if (stars > 0) this.spot(i); }
   // A short close-up in a corner, like a TV insert, while the player keeps cooking: the dish lands in their hands and they start to play.
-  spot(i) { const n = this.band[i]; if (!n) return; this.pip = { i, t: 0, box: new THREE.Box3().setFromObject(n.g) }; /* the quick box: the exact one walks every skinned vertex and stalls a frame */ const el = document.getElementById('pip'); if (el) { el.querySelector('b').textContent = ORDERS[i]?.joins || ''; } }
+  spot(i) { const n = this.band[i]; if (!n) return; this.pip = { i, t: 0, at: null, box: new THREE.Box3().setFromObject(n.g) }; /* the quick box: the exact one walks every skinned vertex and stalls a frame */}
+  // Where the close-up may go: a tall card right of the falling food, or a wide one above it, whichever is bigger. No room (a square window): none.
+  pipPlace() {
+    const W = innerWidth, H = innerHeight, v = new THREE.Vector3(), r = new THREE.Vector3(), box = [], low = id => { const e = document.getElementById(id); return e ? e.offsetTop + e.offsetHeight : 0; };
+    for (const lane of [0, 1, 2]) for (const off of [-.25, .25]) for (let j = 1; j <= 20; j++) { const q = j / 20; this.path(v, lane, FLIGHT * (1 - q), X[lane] * 1.22 + off); r.copy(v); r.x += .5 * Math.min(1, q * 5); v.project(this.cam); r.project(this.cam); const R = Math.abs(r.x - v.x) * W / 2; box.push([(v.x + 1) * W / 2, (1 - v.y) * H / 2, R]); }
+    const gap = 14, pts = document.getElementById('points'), hud = Math.max(pts.offsetTop + document.getElementById('score').offsetHeight + 26, low('pauseBtn')) + 14, /* 26: the combo line, which is empty when a streak has not started */ right = Math.max(...box.map(([x, , R]) => x + R)) + 10, out = [];
+    { const w = Math.min(300, W - gap - right), h = Math.min(w * 1.15, H * .5); if (w >= 96) out.push([W - gap - w, hud, w, h]); }
+    { const y = (W / H <= 1.25 || (H <= 520 && W <= 640) ? low('banner') : Math.max(hud, low('banner'))) + 12; for (let h = Math.min(290, H * .4); h >= 72; h -= 4) { const w = Math.min(h * 1.5, W - 2 * gap), x = W - gap - w; if (box.every(([a, b, R]) => a + R < x || b - R > y + h + 6)) { out.push([x, y, w, h]); break; } } }
+    return out.sort((a, b) => b[2] * b[3] - a[2] * a[3])[0]?.map(Math.round) || null;
+  }
   drawPip(dt) {
     const P = this.pip, el = document.getElementById('pip'); if (!P) return; P.t += dt; const DUR = 3.6;
     if (P.t > DUR || !this.band[P.i].g.visible) { this.pip = null; el?.classList.remove('in'); return; }
-    const W = innerWidth, H = innerHeight, k = Math.min(1, P.t / .25, (DUR - P.t) / .2), e = 1 - Math.pow(1 - k, 3);
-    const w0 = Math.round(Math.min(440, W * (this.portrait ? .5 : .27))), h0 = Math.round(w0 * .66), w = Math.max(2, Math.round(w0 * e)), h = Math.max(2, Math.round(h0 * e));
-    const cx = W - 22 - w0 / 2, cy = (this.portrait ? Math.round(H * .3) : 104) + h0 / 2, x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
+    const W = innerWidth, H = innerHeight; if (P.W !== W || P.H !== H) { P.at = this.pipPlace(); P.W = W; P.H = H; } if (!P.at) { el?.classList.remove('in'); return; }
+    const [x0, y0, w0, h0] = P.at, k = Math.min(1, P.t / .25, (DUR - P.t) / .2), e = 1 - Math.pow(1 - k, 3), w = Math.max(2, Math.round(w0 * e)), h = Math.max(2, Math.round(h0 * e)), x = Math.round(x0 + (w0 - w) / 2), y = Math.round(y0 + (h0 - h) / 2);
     if (el) { el.classList.add('in'); el.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`; }
     const b = P.box, c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3()), n = this.band[P.i].g.position, tall = Math.max(z.y, z.x * .8);
     const aim = new THREE.Vector3(n.x, b.min.y + z.y * (P.i === 4 ? .62 : .74), n.z), D = tall * .64 + .45, side = P.i === 4 ? 0 : -Math.sign(n.x || 1) * .32, drift = P.t * .05; // close, from behind the counter, so the stations never block the face
-    this.pipCam.aspect = w0 / h0; this.pipCam.updateProjectionMatrix();
+    this.pipCam.aspect = w0 / h0; this.pipCam.fov = 2 * Math.atan(.306 * Math.max(1, 1.08 * h0 / w0)) * 180 / Math.PI; this.pipCam.updateProjectionMatrix(); // a tall card sees more body, so the face still fits across
     this.pipCam.position.set(aim.x + side * D + drift * Math.sign(side || 1), aim.y + .18, aim.z + D * .95 - drift); this.pipCam.lookAt(aim);
     const r = this.r; r.setScissorTest(true); r.setScissor(x, H - y - h, w, h); r.setViewport(x, H - y - h, w, h); r.render(this.s, this.pipCam); r.setScissorTest(false); r.setViewport(0, 0, W, H);
   }
@@ -388,7 +397,7 @@ export class Scene {
     for (const [n, g] of this.food) {
       const u = g.userData;
       if (u.dead) { u.dead += dt; u.v.y -= 11 * dt; g.position.addScaledVector(u.v, dt); g.rotation.x += 9 * dt; if (u.dead > 1) { this.drop(g); this.food.delete(n); } continue; }
-      const k = 1 - (n.t - now) / FLIGHT; this.path(g.position, n.lane, n.t - now, u.from.x);
+      const k = Math.max(0, 1 - (n.t - now) / FLIGHT); /* never below 0: when the timing slider moves the song back, a negative size turned the food upside down and huge */ this.path(g.position, n.lane, n.t - now, u.from.x);
       g.rotation.set(n.lane === 2 ? 0 : k * u.spin, k * u.spin, 0); g.scale.setScalar(Math.min(1, k * 5) * 1.12);
     }
     let ci = 0; const CLOSE = BEAT * 2, soon = [0, 0, 0], flash = [0, 0, 0];
@@ -435,11 +444,11 @@ s.base.material.opacity = .5 + s.hit * .5; s.base.scale.setScalar(1 + s.hit * .1
     // The power cut (last bar of the rain): the lights flicker out, only the cart lamp and the rings glow; on the next order everything slams back on.
     if (st.dark && !this.darkOn) { this.darkOn = true; this.darkT = 0; } else if (!st.dark && this.darkOn) { this.darkOn = false; this.relit = 1; this.kickAmt = 1; }
     this.darkT += dt; this.relit = Math.max(0, this.relit - dt * 1.4);
-    const D = this.darkOn ? (this.darkT < .5 ? (Math.sin(this.darkT * 60) > .3 ? .25 : .95) : 1) : 0, lit = 1 - D, glow = this.relit * this.relit;
+    const D = this.darkOn ? (still || this.darkT > .56 || this.darkT < .16 ? 1 : this.darkT < .34 ? .3 : 1) : 0, lit = 1 - D, glow = this.relit * this.relit;
     this.hemi.intensity = (1.6 + warm * 1.1 - this.rain * .5) * (1 - D * .8) + glow * 1.2; this.key.intensity = (80 + pulse * 14) * (1 - D * .55) + glow * 70;
     const disco = !still && (st.party || (st.live && st.order >= ORDERS.length - 1 && now > 0)) ? 1 : 0; this.discoK = (this.discoK || 0) + (disco - (this.discoK || 0)) * Math.min(1, dt * 2);
     if (disco && Math.floor(beat) !== this.lastBeat) { this.lastBeat = Math.floor(beat); this.kickAmt = Math.max(this.kickAmt, .55); }
-    this.beams.forEach((m, i) => { m.visible = this.discoK > .02; if (!m.visible) return; m.rotation.z = Math.sin(T * 1.3 + i * 1.7) * .55; m.rotation.x = .25 + Math.sin(T * .9 + i) * .12; m.material.opacity = this.discoK * (.13 + pulse * .13); m.material.color.setHSL(((Math.floor(beat) * .19 + i * .27) % 1 + 1) % 1, .9, .6); });
+    this.beams.forEach((m, i) => { m.visible = this.discoK > .02; if (!m.visible) return; m.rotation.z = Math.sin(T * 1.3 + i * 1.7) * .55; m.rotation.x = .25 + Math.sin(T * .9 + i) * .12; m.material.opacity = this.discoK * (.2 + pulse * .2); m.material.color.copy(BEAM[(((Math.floor(beat) + i) % 4) + 4) % 4]); });
     this.backs.forEach((l, i) => { l.intensity = 26 * lit + glow * 40 + this.discoK * (14 + pulse * 46); if (this.discoK > .01) l.color.setHSL(((Math.floor(beat) * .19 + i * .5) % 1 + 1) % 1, .85, .58); else l.color.copy(this.backCol[i]); });
     if (D || glow) { this.bulbs.forEach(m => { m.emissiveIntensity = m.emissiveIntensity * lit + glow * 5; }); for (const g of this.signs || []) g.material.opacity *= lit; if (D > .5) { this.lit.count = 0; this.dark.count = this.panes; } }
     this.s.background.copy(this.bg0).multiplyScalar(1 - D * .65);

@@ -59,4 +59,3 @@ ul{list-style:none;padding:0;width:min(320px,90vw)}li{display:flex;justify-conte
 #pip{position:fixed;display:none;pointer-events:none;box-sizing:border-box;border-radius:3px;box-shadow:0 0 0 4px var(--paper),0 8px 24px #0009;z-index:4}
 .play #pip.in{display:block}
 #pip span{position:absolute;left:8px;top:7px;padding:1px 7px;border-radius:4px;background:#e8344e;color:#fff;font:600 12px/1.5 Mitr,sans-serif;letter-spacing:.08em}
-#pip b{position:absolute;left:0;right:0;bottom:-2px;padding:4px 10px 6px;background:linear-gradient(#0000,#000a);color:var(--paper);font:400 clamp(13px,1.6vw,19px)/1.2 Mitr,sans-serif;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

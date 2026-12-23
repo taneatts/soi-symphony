@@ -145,10 +145,10 @@ export class Band {
     if (bar === TOTAL_BARS) { if (s === 0) { this.kick(t); this.khaen([0, 7, 12, 15, 19], t, BAR * 1.2, .07); this.osc('sine', hz(-24), t, 1.6, .5); if (this.playing[4]) this.bark(t + BEAT * 2, 1.15); } return; }
     if (oi < 0) { if (s % 4 === 0) this.hiss('highpass', 6000, 1, t, .05, s === 0 ? .3 : .16); if (bar === LEAD_IN - 1 && s % 4 === 0) this.osc('triangle', s === 12 ? 1320 : 880, t, .07, .2); return; }
     if (oi === RAINY && bi === 7) { // power cut: the band drops away behind a muffle, a hum dies, then a riser brings the lights back
-      if (s === 0) { this.dim.frequency.cancelScheduledValues(t); this.dim.frequency.setValueAtTime(18000, t); this.dim.frequency.exponentialRampToValueAtTime(420, t + .35); this.osc('sawtooth', 120, t, .7, .22, this.out, 30); this.osc('sine', 60, t, .9, .3, this.out, 25); }
+      if (s === 0) { this.dim.frequency.cancelScheduledValues(t); this.dim.frequency.setValueAtTime(18000, t); this.dim.frequency.exponentialRampToValueAtTime(420, t + .35); this.duck.gain.setTargetAtTime(.22, t, .09); /* the band really drops, so the cook is alone in the dark and the next order hits */ this.osc('sawtooth', 120, t, .7, .22, this.out, 30); this.osc('sine', 60, t, .9, .3, this.out, 25); }
       if (s === 8) { this.hiss('highpass', 400, .8, t, BEAT * 2, .05, this.out, 9000); for (let j = 0; j < 8; j++) this.osc('triangle', 300 * Math.pow(2, j / 4), t + j * STEP, STEP * .9, .05 + j * .012, this.out); }
     }
-    if (oi === RAINY + 1 && bi === 0 && s === 0) { this.dim.frequency.cancelScheduledValues(t); this.dim.frequency.setValueAtTime(420, t); this.dim.frequency.exponentialRampToValueAtTime(18000, t + .05); this.hiss('highpass', 2500, .5, t, 1.6, .5, this.out, 6000); this.osc('sine', 110, t, .5, .7, this.out, 40); }
+    if (oi === RAINY + 1 && bi === 0 && s === 0) { this.dim.frequency.cancelScheduledValues(t); this.dim.frequency.setValueAtTime(420, t); this.dim.frequency.exponentialRampToValueAtTime(18000, t + .05); this.duck.gain.setValueAtTime(1, t); this.hiss('highpass', 2500, .5, t, 1.6, .5, this.out, 6000); this.osc('sine', 110, t, .5, .7, this.out, 40); }
     const rain = oi === 3, quiet = rain && bi < 4, full = oi >= 4, fill = bi === 7 && s >= 12 && oi < 5;
     if (s === 0 && (bi === 0 || bi === 4)) this.cook.gain.setTargetAtTime([1, 1.1, 1.4, 1.3, 1.5, 1.6][oi], t, .5);
     if (s === 0 && (bi === 0 || bi === 4)) this.stage.gain.setTargetAtTime(quiet ? .55 : STAGE[oi], t, .5);
@@ -203,7 +203,7 @@ export class Band {
   khaen(notes, t, d, v) { for (const n of notes) for (const c of [-.06, .06]) this.osc('sawtooth', hz(n + c), t, d, v * .5, this.khaenBus(), undefined, d > 1 ? .12 : .012); }
   khaenBus() { if (!this._k) { this._k = this.ac.createBiquadFilter(); this._k.type = 'bandpass'; this._k.frequency.value = 1500; this._k.Q.value = .6; this._k.connect(this.tone); this._k.connect(this.send); } return this._k; }
 
-  start(practice = false) { this.practice = practice; this.partying = false; this.dim.frequency.cancelScheduledValues(0); this.dim.frequency.value = 18000; clearTimeout(this.fadeT); this.out.gain.cancelScheduledValues(0); this.out.gain.value = .62; this.stage.gain.cancelScheduledValues(0); this.stage.gain.value = STAGE[0]; this.cook.gain.cancelScheduledValues(0); this.cook.gain.value = 1; this.t0 = this.ac.currentTime + .25; this.next = 0; }
+  start(practice = false) { this.practice = practice; this.partying = false; this.dim.frequency.cancelScheduledValues(0); this.dim.frequency.value = 18000; this.duck.gain.cancelScheduledValues(0); this.duck.gain.value = 1; clearTimeout(this.fadeT); this.out.gain.cancelScheduledValues(0); this.out.gain.value = .62; this.stage.gain.cancelScheduledValues(0); this.stage.gain.value = STAGE[0]; this.cook.gain.cancelScheduledValues(0); this.cook.gain.value = 1; this.t0 = this.ac.currentTime + .25; this.next = 0; }
   // Queue everything that falls in the next stretch of time.
   pump(ahead = .18) { const now = this.ac.currentTime; while (this.t0 + this.next * STEP < now + ahead) { const t = this.t0 + this.next * STEP; if (t > now - .02) this.step(this.next, Math.max(t, now)); this.next++; } }
   mood(m) { this.tone.frequency.setTargetAtTime(m > .5 ? 16000 : 500 + m * 5000, this.ac.currentTime, .25); }
